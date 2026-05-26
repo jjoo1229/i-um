@@ -1,0 +1,33 @@
+package com.ium.app.navigation
+
+sealed class Screen(val route: String, val tabLabel: String? = null) {
+    data object Splash : Screen("splash")
+    data object Home : Screen("home", "전시")
+    data object NfcGuide : Screen("nfc-guide", "NFC 태그")
+    data object Goods : Screen("goods", "굿즈")
+    data object My : Screen("my", "마이")
+    data object Cart : Screen("cart")
+    data object Login : Screen("login")
+    data object History : Screen("history")
+    data object LikedGoods : Screen("liked-goods")
+    data object Checkout : Screen("checkout")
+    data object GoodsDetail : Screen("goods/{goodsId}") {
+        fun route(goodsId: String) = "goods/$goodsId"
+    }
+    data object Artwork : Screen("artwork/{artworkId}") {
+        fun route(artworkId: String) = "artwork/$artworkId"
+    }
+    data object ArtworkNote : Screen("artwork-note/{artworkId}") {
+        fun route(artworkId: String) = "artwork-note/$artworkId"
+    }
+    data object Audio : Screen("audio/{artworkId}") {
+        fun route(artworkId: String) = "audio/$artworkId"
+    }
+    data object Chat : Screen("chat/{artworkId}") {
+        fun route(artworkId: String) = "chat/$artworkId"
+    }
+
+    companion object {
+        val bottomTabs = listOf(Home, NfcGuide, Goods, My)
+    }
+}

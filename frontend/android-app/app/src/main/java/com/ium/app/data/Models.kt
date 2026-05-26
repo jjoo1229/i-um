@@ -1,0 +1,48 @@
+package com.ium.app.data
+
+enum class ExplanationMode(val label: String) {
+    EASY("쉬운 해설"),
+    EXPERT("전문 해설"),
+    KIDS("어린이 해설"),
+    FOREIGN("외국어"),
+}
+
+data class ExhibitionUi(
+    val id: String,
+    val title: String,
+    val period: String,
+    val venue: String,
+    val subtitle: String,
+    val heroImageUrl: String? = null,
+)
+
+data class ArtworkUi(
+    val id: String,
+    val title: String,
+    val titleEn: String,
+    val artist: String,
+    val year: String,
+    val material: String,
+    val location: String,
+    val summary: String,
+    val imageUrl: String,
+)
+
+data class GoodsUi(
+    val id: String,
+    val name: String,
+    val price: Int,
+    val artworkId: String,
+    val reason: String,
+    val imageUrl: String,
+)
+
+data class CartItemUi(val goods: GoodsUi, val quantity: Int)
+
+data class ViewingRecordUi(
+    val artworkId: String,
+    val taggedAt: String,
+    val hasNote: Boolean,
+)
+
+data class ChatMessageUi(val role: String, val text: String)

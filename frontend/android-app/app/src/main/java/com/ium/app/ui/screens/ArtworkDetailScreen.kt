@@ -1,0 +1,300 @@
+package com.ium.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Nfc
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.ium.app.data.DemoIumRepository
+import com.ium.app.data.ExplanationMode
+import com.ium.app.data.GoodsUi
+import com.ium.app.navigation.Screen
+import com.ium.app.theme.IumBrand
+import com.ium.app.theme.IumBorderSubtle
+import com.ium.app.theme.IumSurfaceMuted
+import com.ium.app.theme.IumTextPrimary
+import com.ium.app.theme.IumTextSecondary
+import com.ium.app.theme.IumTextTertiary
+import com.ium.app.ui.components.IumChipTabs
+import com.ium.app.ui.components.IumDetailTopBar
+import com.ium.app.ui.components.IumOutlinedCard
+import com.ium.app.ui.components.IumPrimaryButton
+
+@Composable
+fun ArtworkDetailScreen(
+    repository: DemoIumRepository,
+    artworkId: String,
+    fromNfc: Boolean,
+    onBack: () -> Unit,
+    onNavigate: (String) -> Unit,
+) {
+    val artwork = remember(artworkId) { repository.artwork(artworkId) }
+    if (fromNfc) repository.tagArtwork(artworkId)
+
+    var tabIndex by remember { mutableIntStateOf(0) }
+    val modes = ExplanationMode.entries
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 100.dp),
+    ) {
+        item {
+            IumDetailTopBar(
+                title = "작품 상세",
+                onBack = onBack,
+                actions = {
+                    IconButton(onClick = { onNavigate(Screen.ArtworkNote.route(artwork.id)) }) {
+                        Icon(Icons.Default.EditNote, contentDescription = "감상 메모", tint = IumBrand)
+                    }
+                    IconButton(onClick = { repository.tagArtwork(artwork.id) }) {
+                        Icon(Icons.Default.BookmarkBorder, contentDescription = "저장", tint = IumBrand)
+                    }
+                },
+            )
+        }
+        item {
+            Box(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
+                IumOutlinedCard {
+                    Box {
+                        AsyncImage(
+                            model = artwork.imageUrl,
+                            contentDescription = artwork.title,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(380.dp)
+                                .padding(14.dp)
+                                .clip(RoundedCornerShape(6.dp)),
+                            contentScale = ContentScale.Crop,
+                        )
+                        IconButton(
+                            onClick = { onNavigate(Screen.Audio.route(artwork.id)) },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(16.dp)
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(IumBrand),
+                        ) {
+                            Icon(Icons.Default.Headphones, contentDescription = "음성 해설", tint = Color.White)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Column(
+                modifier = Modifier.padding(horizontal = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(artwork.artist.uppercase(), style = MaterialTheme.typography.labelSmall)
+                Text(artwork.title, style = MaterialTheme.typography.displayLarge)
+                Text(artwork.titleEn, style = MaterialTheme.typography.bodyLarge, color = IumTextSecondary)
+                Column(Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = IumBorderSubtle)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        MetaCell("제작 연도", artwork.year)
+                        MetaCell("재료", artwork.material)
+                        MetaCell("전시 위치", artwork.location)
+                    }
+                    HorizontalDivider(color = IumBorderSubtle)
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(50))
+                        .background(IumSurfaceMuted)
+                        .border(1.dp, IumBorderSubtle, RoundedCornerShape(50))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Nfc, null, tint = IumBrand, modifier = Modifier.size(20.dp))
+                        Text(
+                            if (repository.isNfcTagged(artwork.id)) "NFC 태깅으로 관람 기록에 저장됨"
+                            else "작품을 관람 기록에 저장할 수 있어요",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = IumTextSecondary,
+                        )
+                    }
+                    TextButton(onClick = { onNavigate(Screen.History.route) }) {
+                        Text("기록 보기", style = MaterialTheme.typography.labelSmall, color = IumBrand)
+                    }
+                }
+                Text(
+                    artwork.summary + " 이 작품은 풍경을 그대로 설명하기보다, 관람자가 연못 앞에 서 있는 듯한 감각을 느끼게 합니다.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+        item {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 32.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column {
+                        Text("AI Guide", style = MaterialTheme.typography.labelSmall)
+                        Text("AI 해설", style = MaterialTheme.typography.displayMedium)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(IumSurfaceMuted)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text("약 1분", style = MaterialTheme.typography.labelSmall, color = IumBrand)
+                    }
+                }
+                IumChipTabs(modes.map { it.label }, tabIndex) { tabIndex = it }
+                IumOutlinedCard(modifier = Modifier.padding(top = 12.dp)) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text(
+                            "하늘과 지평선을 지우고, 물 위의 빛만 남긴 작품입니다.",
+                            style = MaterialTheme.typography.titleLarge.copy(color = IumBrand),
+                        )
+                        Text(
+                            repository.explanation(artwork.id, modes[tabIndex]),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        HorizontalDivider(color = IumBorderSubtle)
+                        Text("추천 질문", style = MaterialTheme.typography.labelSmall)
+                        repository.suggestedQuestions(artwork.id).take(2).forEach { q ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .border(1.dp, IumBorderSubtle, RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                            ) {
+                                Text(q, style = MaterialTheme.typography.labelSmall, color = IumTextSecondary)
+                            }
+                        }
+                        IumPrimaryButton(
+                            text = "질문하기",
+                            onClick = { onNavigate(Screen.Chat.route(artwork.id)) },
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Text("Museum Goods", style = MaterialTheme.typography.labelSmall)
+                Text("관련 굿즈", style = MaterialTheme.typography.displayMedium)
+                Text(
+                    "작품의 색감과 분위기를 바탕으로 추천했어요.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                )
+            }
+        }
+        items(repository.goodsForArtwork(artwork.id)) { goods ->
+            GoodsRow(goods, repository, onNavigate)
+        }
+    }
+}
+
+@Composable
+private fun MetaCell(label: String, value: String) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = IumTextTertiary)
+        Text(value, style = MaterialTheme.typography.labelLarge, color = IumTextPrimary, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun GoodsRow(goods: GoodsUi, repository: DemoIumRepository, onNavigate: (String) -> Unit) {
+    IumOutlinedCard(
+        modifier = Modifier
+            .padding(horizontal = 24.dp, vertical = 6.dp)
+            .fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AsyncImage(
+                model = goods.imageUrl,
+                contentDescription = goods.name,
+                modifier = Modifier
+                    .size(96.dp)
+                    .clip(RoundedCornerShape(6.dp)),
+                contentScale = ContentScale.Crop,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(goods.name, style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
+                Text(goods.reason, style = MaterialTheme.typography.labelSmall, color = IumTextSecondary)
+                Text("${goods.price}원", style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
+            }
+            IconButton(
+                onClick = { repository.toggleLike(goods.id) },
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .border(1.dp, IumBorderSubtle, CircleShape),
+            ) {
+                Icon(
+                    if (repository.isLiked(goods.id)) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = "찜",
+                    tint = IumBrand,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IumPrimaryButton(
+                text = "담기",
+                onClick = {
+                    repository.addCart(goods.id)
+                    onNavigate(Screen.Cart.route)
+                },
+                modifier = Modifier.fillMaxWidth(0.22f),
+                filled = false,
+            )
+        }
+    }
+}
