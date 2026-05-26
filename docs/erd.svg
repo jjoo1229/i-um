@@ -1,0 +1,184 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1180" viewBox="0 0 1600 1180">
+  <defs>
+    <style>
+      .bg { fill: #fbfaf7; }
+      .table { fill: #ffffff; stroke: #d4c5a9; stroke-width: 2; rx: 12; }
+      .planned { fill: #f4fbf5; stroke: #9fceb0; stroke-width: 2; rx: 12; }
+      .head { fill: #142e1e; }
+      .headText { fill: #ffffff; font: 700 20px Arial, sans-serif; }
+      .field { fill: #24332b; font: 15px Arial, sans-serif; }
+      .small { fill: #69746d; font: 13px Arial, sans-serif; }
+      .line { stroke: #142e1e; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+      .rel { fill: #142e1e; font: 700 13px Arial, sans-serif; }
+      .badge { fill: #e4f5e8; stroke: #9fceb0; stroke-width: 1; rx: 8; }
+      .badgeText { fill: #142e1e; font: 700 12px Arial, sans-serif; }
+      .title { fill: #142e1e; font: 700 34px Georgia, serif; }
+      .subtitle { fill: #5b655f; font: 16px Arial, sans-serif; }
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#142e1e" />
+    </marker>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1600" height="1180" />
+  <text class="title" x="60" y="60">I-um ERD</text>
+  <text class="subtitle" x="60" y="88">뮤지엄 NFC 관람, AI 도슨트, 굿즈, 장바구니, 감상 메모, 예약 흐름을 위한 PostgreSQL 기준 데이터 모델입니다.</text>
+
+  <!-- Relationships -->
+  <path class="line" d="M300 215 C360 215 380 215 430 215" />
+  <text class="rel" x="335" y="205">1:N</text>
+  <path class="line" d="M300 315 C360 315 380 365 430 365" />
+  <text class="rel" x="334" y="340">1:N</text>
+  <path class="line" d="M300 415 C360 415 380 515 430 515" />
+  <text class="rel" x="334" y="470">1:N</text>
+  <path class="line" d="M300 515 C360 515 380 665 430 665" />
+  <text class="rel" x="334" y="590">1:N</text>
+  <path class="line" d="M300 665 C360 665 380 815 430 815" />
+  <text class="rel" x="334" y="740">1:N</text>
+
+  <path class="line" d="M735 215 C790 215 805 165 860 165" />
+  <text class="rel" x="780" y="182">N:1</text>
+  <path class="line" d="M735 315 C790 315 805 295 860 295" />
+  <text class="rel" x="780" y="305">N:1</text>
+  <path class="line" d="M735 365 C790 365 805 445 860 445" />
+  <text class="rel" x="780" y="405">1:N</text>
+  <path class="line" d="M735 515 C790 515 805 570 860 570" />
+  <text class="rel" x="780" y="545">1:N</text>
+  <path class="line" d="M735 665 C790 665 805 700 860 700" />
+  <text class="rel" x="780" y="688">1:N</text>
+
+  <path class="line" d="M1160 445 C1215 445 1230 350 1280 350" />
+  <text class="rel" x="1210" y="390">1:N</text>
+  <path class="line" d="M1160 445 C1215 445 1230 845 1280 845" />
+  <text class="rel" x="1210" y="650">1:N</text>
+  <path class="line" d="M735 815 C900 815 1080 935 1280 935" />
+  <text class="rel" x="980" y="875">1:N</text>
+
+  <!-- Left column -->
+  <g transform="translate(60,130)">
+    <rect class="table" width="240" height="140" />
+    <rect class="head" width="240" height="42" rx="12" />
+    <text class="headText" x="18" y="28">users</text>
+    <text class="field" x="18" y="68">PK id</text>
+    <text class="field" x="18" y="94">display_name</text>
+    <text class="field" x="18" y="120">email</text>
+  </g>
+
+  <!-- Middle column -->
+  <g transform="translate(430,130)">
+    <rect class="table" width="305" height="210" />
+    <rect class="head" width="305" height="42" rx="12" />
+    <text class="headText" x="18" y="28">artworks</text>
+    <text class="field" x="18" y="68">PK id</text>
+    <text class="field" x="18" y="94">title, year_label, material</text>
+    <text class="field" x="18" y="120">image_url, summary</text>
+    <text class="field" x="18" y="146">FK artist_id</text>
+    <text class="field" x="18" y="172">FK exhibition_id</text>
+    <text class="field" x="18" y="198">nfc_tag_url</text>
+  </g>
+
+  <g transform="translate(430,365)">
+    <rect class="table" width="305" height="130" />
+    <rect class="head" width="305" height="42" rx="12" />
+    <text class="headText" x="18" y="28">viewing_history</text>
+    <text class="field" x="18" y="68">PK id</text>
+    <text class="field" x="18" y="94">FK user_id, artwork_id</text>
+    <text class="field" x="18" y="120">viewed_at, source</text>
+  </g>
+
+  <g transform="translate(430,515)">
+    <rect class="planned" width="305" height="145" />
+    <rect class="head" width="305" height="42" rx="12" />
+    <text class="headText" x="18" y="28">artwork_notes</text>
+    <text class="field" x="18" y="68">PK id</text>
+    <text class="field" x="18" y="94">FK user_id, artwork_id</text>
+    <text class="field" x="18" y="120">content, synced</text>
+    <text class="field" x="18" y="146">created_at, updated_at</text>
+  </g>
+
+  <g transform="translate(430,690)">
+    <rect class="planned" width="305" height="130" />
+    <rect class="head" width="305" height="42" rx="12" />
+    <text class="headText" x="18" y="28">liked_goods</text>
+    <text class="field" x="18" y="68">PK id</text>
+    <text class="field" x="18" y="94">FK user_id, goods_id</text>
+    <text class="field" x="18" y="120">created_at</text>
+  </g>
+
+  <g transform="translate(430,840)">
+    <rect class="planned" width="305" height="220" />
+    <rect class="head" width="305" height="42" rx="12" />
+    <text class="headText" x="18" y="28">purchase_reservations</text>
+    <text class="field" x="18" y="68">PK id</text>
+    <text class="field" x="18" y="94">FK user_id</text>
+    <text class="field" x="18" y="120">fulfillment_type, status</text>
+    <text class="field" x="18" y="146">subtotal, delivery_fee, total</text>
+    <text class="field" x="18" y="172">pickup_place</text>
+    <text class="field" x="18" y="198">recipient and delivery fields</text>
+  </g>
+
+  <!-- Right-middle column -->
+  <g transform="translate(860,100)">
+    <rect class="table" width="300" height="130" />
+    <rect class="head" width="300" height="42" rx="12" />
+    <text class="headText" x="18" y="28">artists</text>
+    <text class="field" x="18" y="68">PK id</text>
+    <text class="field" x="18" y="94">name</text>
+    <text class="field" x="18" y="120">birth_death</text>
+  </g>
+
+  <g transform="translate(860,260)">
+    <rect class="table" width="300" height="155" />
+    <rect class="head" width="300" height="42" rx="12" />
+    <text class="headText" x="18" y="28">exhibitions</text>
+    <text class="field" x="18" y="68">PK id</text>
+    <text class="field" x="18" y="94">title, venue</text>
+    <text class="field" x="18" y="120">starts_on, ends_on</text>
+    <text class="field" x="18" y="146">current</text>
+  </g>
+
+  <g transform="translate(860,445)">
+    <rect class="table" width="300" height="165" />
+    <rect class="head" width="300" height="42" rx="12" />
+    <text class="headText" x="18" y="28">goods</text>
+    <text class="field" x="18" y="68">PK id</text>
+    <text class="field" x="18" y="94">name, price, image_url</text>
+    <text class="field" x="18" y="120">recommendation_reason</text>
+    <text class="field" x="18" y="146">FK artwork_id, stock_quantity</text>
+  </g>
+
+  <g transform="translate(860,640)">
+    <rect class="table" width="300" height="140" />
+    <rect class="head" width="300" height="42" rx="12" />
+    <text class="headText" x="18" y="28">ai_explanations</text>
+    <text class="field" x="18" y="68">PK id</text>
+    <text class="field" x="18" y="94">FK artwork_id</text>
+    <text class="field" x="18" y="120">mode, content, generated_at</text>
+  </g>
+
+  <!-- Far right column -->
+  <g transform="translate(1280,300)">
+    <rect class="table" width="260" height="130" />
+    <rect class="head" width="260" height="42" rx="12" />
+    <text class="headText" x="18" y="28">cart_items</text>
+    <text class="field" x="18" y="68">PK id</text>
+    <text class="field" x="18" y="94">FK user_id, goods_id</text>
+    <text class="field" x="18" y="120">quantity</text>
+  </g>
+
+  <g transform="translate(1280,840)">
+    <rect class="planned" width="260" height="145" />
+    <rect class="head" width="260" height="42" rx="12" />
+    <text class="headText" x="18" y="28">reservation_items</text>
+    <text class="field" x="18" y="68">PK id</text>
+    <text class="field" x="18" y="94">FK reservation_id</text>
+    <text class="field" x="18" y="120">FK goods_id</text>
+    <text class="field" x="18" y="146">unit_price, quantity</text>
+  </g>
+
+  <g transform="translate(60,1085)">
+    <rect class="badge" width="92" height="28" />
+    <text class="badgeText" x="14" y="19">예정</text>
+    <text class="subtitle" x="166" y="1105">초록색 테이블은 현재 Android 데모 흐름을 완성하기 위한 확장 예정 테이블입니다.</text>
+  </g>
+</svg>

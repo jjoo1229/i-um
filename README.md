@@ -11,6 +11,7 @@ i-um/
 ├── frontend/
 │   └── android-app/         # Android 앱 (Jetpack Compose)
 ├── docker-compose.yml       # PostgreSQL, Redis
+├── docs/                    # 개발·운영 문서
 ├── .env.example             # Backend 환경 변수 예시
 └── README.md
 ```
@@ -136,7 +137,8 @@ docker run --rm -p 8080:8080 \
 
 ## API 개요
 
-모든 API는 `/api` prefix를 사용합니다.
+모든 API는 `/api` prefix를 사용합니다.  
+상세 스펙·인증 헤더·요청 예시는 [docs/api-spec.md](docs/api-spec.md)를 참고하세요.
 
 
 | Method | Path                                                 | 설명       |
@@ -164,4 +166,17 @@ docker run --rm -p 8080:8080 \
 - DB 스키마는 Flyway 마이그레이션(`backend/src/main/resources/db/migration/`)으로 관리됩니다.
 - Backend를 처음 실행할 때 PostgreSQL 컨테이너가 healthy 상태인지 확인하세요.
 - AI 기능을 사용하려면 `GEMINI_API_KEY` 설정이 필요합니다.
+
+## 문서
+
+| 문서 | 설명 |
+| --- | --- |
+| [docs/README.md](docs/README.md) | 문서 목록 |
+| [product-brief.md](docs/product-brief.md) | 제품 개요·MVP 범위 |
+| [architecture.md](docs/architecture.md) | 시스템 아키텍처 |
+| [android-spec.md](docs/android-spec.md) | Android 네비·NFC |
+| [api-spec.md](docs/api-spec.md) | REST API 상세 |
+| [data-ai-nfc.md](docs/data-ai-nfc.md) | DB·AI·NFC·Redis |
+| [roadmap.md](docs/roadmap.md) | 구현 로드맵 |
+| [erd.md](docs/erd.md) | PostgreSQL ERD |
 
