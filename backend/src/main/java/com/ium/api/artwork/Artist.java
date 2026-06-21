@@ -13,6 +13,12 @@ public class Artist {
     protected Artist() {
     }
 
+    public Artist(String id, String name, String birthDeath) {
+        this.id = id;
+        this.name = name;
+        this.birthDeath = birthDeath;
+    }
+
     public String getId() {
         return id;
     }

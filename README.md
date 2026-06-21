@@ -78,6 +78,7 @@ Spring Boot는 `.env` 파일을 자동으로 읽지 않으므로, IDE 실행 설
 | `GEMINI_API_KEY`             | Google Gemini API 키 | (필수, AI 기능 사용 시)                       |
 | `SERVER_PORT`                | API 서버 포트           | `8080`                                 |
 | `OPENAI_API_KEY`             | OpenAI API 키        | (선택)                                   |
+| `KCISA_SERVICE_KEY`          | 문화공공데이터광장 API 키  | (국립중앙박물관 소장품 import 시 필수)             |
 | `CORS_ALLOWED_ORIGINS`       | CORS 허용 Origin      | `http://localhost:3000,...`            |
 
 
@@ -96,6 +97,8 @@ cd backend
 ```
 
 API 서버: `http://localhost:8080`
+
+Swagger UI: `http://localhost:8080/swagger-ui/index.html`
 
 JAR 빌드:
 
@@ -159,6 +162,7 @@ docker run --rm -p 8080:8080 \
 | POST   | `/api/ai/artworks/{artworkId}/explanations`          | AI 작품 해설 |
 | POST   | `/api/ai/artworks/{artworkId}/chat`                  | AI 채팅    |
 | POST   | `/api/ai/artworks/{artworkId}/goods-recommendations` | AI 굿즈 추천 |
+| POST   | `/api/museum/kcisa/collections/import`               | 국립중앙박물관 소장품 import |
 
 
 ## 개발 팁
@@ -166,6 +170,7 @@ docker run --rm -p 8080:8080 \
 - DB 스키마는 Flyway 마이그레이션(`backend/src/main/resources/db/migration/`)으로 관리됩니다.
 - Backend를 처음 실행할 때 PostgreSQL 컨테이너가 healthy 상태인지 확인하세요.
 - AI 기능을 사용하려면 `GEMINI_API_KEY` 설정이 필요합니다.
+- 국립중앙박물관 소장품을 가져오려면 `KCISA_SERVICE_KEY` 설정 후 `POST /api/museum/kcisa/collections/import?pageNo=1&numOfRows=10`을 호출하세요.
 
 ## 문서
 
@@ -179,4 +184,3 @@ docker run --rm -p 8080:8080 \
 | [data-ai-nfc.md](docs/data-ai-nfc.md) | DB·AI·NFC·Redis |
 | [roadmap.md](docs/roadmap.md) | 구현 로드맵 |
 | [erd.md](docs/erd.md) | PostgreSQL ERD |
-

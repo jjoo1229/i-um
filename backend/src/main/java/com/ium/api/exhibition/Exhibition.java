@@ -17,6 +17,15 @@ public class Exhibition {
     protected Exhibition() {
     }
 
+    public Exhibition(String id, String title, String venue, LocalDate startsOn, LocalDate endsOn, boolean current) {
+        this.id = id;
+        this.title = title;
+        this.venue = venue;
+        this.startsOn = startsOn;
+        this.endsOn = endsOn;
+        this.current = current;
+    }
+
     public String getId() {
         return id;
     }
