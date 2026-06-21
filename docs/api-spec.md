@@ -2,6 +2,7 @@
 
 Base URL: `http://localhost:8080`  
 Base path: `/api`
+Swagger UI: `http://localhost:8080/swagger-ui/index.html`
 
 상세 실행 방법은 [README](../README.md)를 참고하세요.
 
@@ -67,6 +68,27 @@ X-Demo-User-Id: demo-user
 ```
 
 AI 기능 사용 시 `GEMINI_API_KEY` 환경 변수 필요.
+
+## Museum Imports
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/museum/kcisa/collections/import` | 국립중앙박물관 소장품을 외부 API에서 가져와 `artwork`/`artist`에 저장 |
+
+요청 파라미터:
+
+| Name | Default | Description |
+| --- | --- | --- |
+| `pageNo` | `1` | 가져올 페이지 |
+| `numOfRows` | `10` | 가져올 개수. 최대 100 |
+
+호출 예시:
+
+```bash
+curl -X POST "http://localhost:8080/api/museum/kcisa/collections/import?pageNo=1&numOfRows=10"
+```
+
+사용 시 `KCISA_SERVICE_KEY` 환경 변수 필요.
 
 ## Goods and Cart
 

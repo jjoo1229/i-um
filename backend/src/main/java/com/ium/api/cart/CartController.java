@@ -2,6 +2,10 @@ package com.ium.api.cart;
 
 import com.ium.api.goods.GoodsRepository;
 import com.ium.api.user.UserRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -19,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/cart")
+@Tag(name = "장바구니", description = "사용자 장바구니 조회, 담기, 수량 변경, 삭제 API")
 public class CartController {
     private final CartItemRepository cartItems;
     private final UserRepository users;
@@ -31,12 +36,18 @@ public class CartController {
     }
 
     @GetMapping
-    List<CartItem> list(@RequestHeader(name = "X-Demo-User-Id", defaultValue = "demo-user") String userId) {
+    @Operation(summary = "장바구니 조회", description = "MVP용 사용자 헤더 기준으로 장바구니 항목을 최신순으로 조회합니다.")
+    List<CartItem> list(
+            @Parameter(description = "MVP용 데모 사용자 ID", example = "demo-user")
+            @RequestHeader(name = "X-Demo-User-Id", defaultValue = "demo-user") String userId
+    ) {
         return cartItems.findByUserAccountIdOrderByIdDesc(userId);
     }
 
     @PostMapping("/items")
+    @Operation(summary = "장바구니 담기", description = "굿즈를 장바구니에 담습니다. 이미 담긴 굿즈면 기존 수량을 증가시킵니다.")
     CartItem add(
+            @Parameter(description = "MVP용 데모 사용자 ID", example = "demo-user")
             @RequestHeader(name = "X-Demo-User-Id", defaultValue = "demo-user") String userId,
             @Valid @RequestBody AddCartItemRequest request
     ) {
@@ -53,7 +64,11 @@ public class CartController {
     }
 
     @PatchMapping("/items/{itemId}")
-    CartItem update(@PathVariable Long itemId, @Valid @RequestBody UpdateCartItemRequest request) {
+    @Operation(summary = "장바구니 수량 변경", description = "장바구니 항목 ID 기준으로 구매 수량을 변경합니다.")
+    CartItem update(
+            @Parameter(description = "장바구니 항목 ID", example = "1") @PathVariable("itemId") Long itemId,
+            @Valid @RequestBody UpdateCartItemRequest request
+    ) {
         CartItem item = cartItems.findById(itemId)
                 .orElseThrow(() -> new EntityNotFoundException("Cart item not found: " + itemId));
         item.updateQuantity(request.quantity());
@@ -61,13 +76,22 @@ public class CartController {
     }
 
     @DeleteMapping("/items/{itemId}")
-    void delete(@PathVariable Long itemId) {
+    @Operation(summary = "장바구니 항목 삭제", description = "장바구니 항목 ID 기준으로 항목을 삭제합니다.")
+    void delete(@Parameter(description = "삭제할 장바구니 항목 ID", example = "1") @PathVariable("itemId") Long itemId) {
         cartItems.deleteById(itemId);
     }
 
-    record AddCartItemRequest(@NotBlank String goodsId, @Min(1) int quantity) {
+    record AddCartItemRequest(
+            @Schema(description = "담을 굿즈 ID", example = "monet-scarf")
+            @NotBlank String goodsId,
+            @Schema(description = "담을 수량", example = "1")
+            @Min(1) int quantity
+    ) {
     }
 
-    record UpdateCartItemRequest(@Min(1) int quantity) {
+    record UpdateCartItemRequest(
+            @Schema(description = "변경할 수량", example = "2")
+            @Min(1) int quantity
+    ) {
     }
 }
