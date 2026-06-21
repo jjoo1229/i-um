@@ -5,6 +5,12 @@ build/
 *.iml
 local.properties
 
+# Eclipse / STS project files
+.classpath
+.project
+.settings/
+**/bin/
+
 .env
 *.log
 
