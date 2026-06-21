@@ -36,8 +36,10 @@ public class AiDocentService {
                             Create a concise artwork explanation in Korean.
                             Mode: %s
                             Artwork: %s, artist: %s, year: %s, material: %s
+                            Size: %s
                             Summary: %s
-                            """.formatted(mode, artwork.getTitle(), artwork.getArtist().getName(), artwork.getYearLabel(), artwork.getMaterial(), artwork.getSummary()));
+                            Source URL: %s
+                            """.formatted(mode, artwork.getTitle(), artwork.getArtist().getName(), artwork.getYearLabel(), artwork.getMaterial(), artwork.getSizing(), artwork.getSummary(), artwork.getSourceUrl()));
                     return explanations.save(new AiExplanation(artwork, mode, content, Instant.now()));
                 });
     }
@@ -48,9 +50,10 @@ public class AiDocentService {
                 You are I-um, a Korean museum AI Q&A docent.
                 Answer based only on this artwork context. Be specific and helpful.
                 Artwork: %s, artist: %s, year: %s, material: %s
+                Size: %s
                 Summary: %s
                 Visitor question: %s
-                """.formatted(artwork.getTitle(), artwork.getArtist().getName(), artwork.getYearLabel(), artwork.getMaterial(), artwork.getSummary(), question));
+                """.formatted(artwork.getTitle(), artwork.getArtist().getName(), artwork.getYearLabel(), artwork.getMaterial(), artwork.getSizing(), artwork.getSummary(), question));
         return new ChatResponse(answer);
     }
 
