@@ -27,6 +27,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.data.GoodsUi
+import com.ium.app.data.IumApiClient
 import com.ium.app.navigation.Screen
 import com.ium.app.theme.IumBrand
 import com.ium.app.theme.IumBrandSoft
@@ -49,6 +52,8 @@ import com.ium.app.theme.IumTextTertiary
 import com.ium.app.ui.components.GalleryHeroBackground
 import com.ium.app.ui.components.IumBrandHeader
 import com.ium.app.ui.components.IumOutlinedCard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun HomeScreen(
@@ -56,6 +61,16 @@ fun HomeScreen(
     onNavigate: (String) -> Unit,
 ) {
     val exhibition = repository.currentExhibition
+    val apiClient = remember { IumApiClient() }
+    val featuredArtwork = repository.featuredArtwork()
+
+    LaunchedEffect(Unit) {
+        runCatching {
+            withContext(Dispatchers.IO) { apiClient.fetchArtworks() }
+        }.onSuccess { remoteArtworks ->
+            repository.replaceRemoteArtworks(remoteArtworks)
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         IumBrandHeader(
@@ -100,7 +115,7 @@ fun HomeScreen(
                                     .height(48.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(IumSurface)
-                                    .clickable { onNavigate(Screen.Artwork.route("water-lilies")) },
+                                    .clickable { onNavigate(Screen.Artwork.route(featuredArtwork.id)) },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text("전시 보기", color = IumBrand, style = MaterialTheme.typography.labelLarge)
@@ -157,22 +172,24 @@ fun HomeScreen(
                 SectionHeader(
                     title = "오늘의 대표 작품",
                     action = "더 보기",
-                    onAction = { onNavigate(Screen.Artwork.route("water-lilies")) },
+                    onAction = { onNavigate(Screen.Artworks.route) },
                 )
             }
             item {
                 FeaturedArtworkCard(repository, onNavigate)
             }
-            item {
-                SectionHeader(
-                    title = "작품과 연결된 굿즈",
-                    action = "전체 보기",
-                    onAction = { onNavigate(Screen.Goods.route) },
-                    modifier = Modifier.padding(top = 24.dp),
-                )
-            }
-            item {
-                GoodsRail(repository.goodsForArtwork("water-lilies"), onNavigate)
+            if (!repository.hasRemoteArtworks()) {
+                item {
+                    SectionHeader(
+                        title = "작품과 연결된 굿즈",
+                        action = "전체 보기",
+                        onAction = { onNavigate(Screen.Goods.route) },
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
+                }
+                item {
+                    GoodsRail(repository.goodsForArtwork("water-lilies"), onNavigate)
+                }
             }
             item {
                 Row(
@@ -224,7 +241,7 @@ private fun SectionHeader(
 
 @Composable
 private fun FeaturedArtworkCard(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
-    val artwork = repository.artwork("water-lilies")
+    val artwork = repository.featuredArtwork()
     IumOutlinedCard(
         modifier = Modifier
             .padding(horizontal = 24.dp, vertical = 12.dp)

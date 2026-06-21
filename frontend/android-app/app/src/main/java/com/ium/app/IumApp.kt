@@ -22,6 +22,7 @@ import com.ium.app.theme.IumTheme
 import com.ium.app.ui.components.IumBottomBar
 import com.ium.app.ui.screens.AiChatScreen
 import com.ium.app.ui.screens.ArtworkDetailScreen
+import com.ium.app.ui.screens.ArtworkListScreen
 import com.ium.app.ui.screens.ArtworkNoteScreen
 import com.ium.app.ui.screens.AudioDocentScreen
 import com.ium.app.ui.screens.CartScreen
@@ -55,6 +56,7 @@ fun IumApp(initialArtworkId: String?) {
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
 
     val showBottomBar = currentRoute in Screen.bottomTabs.map { it.route } ||
+        currentRoute == Screen.Artworks.route ||
         currentRoute?.startsWith("artwork/") == true
 
     LaunchedEffect(initialArtworkId) {
@@ -119,6 +121,13 @@ fun IumApp(initialArtworkId: String?) {
                     }
                     composable(Screen.My.route) {
                         MyPageScreen(repository) { navController.navigate(it) }
+                    }
+                    composable(Screen.Artworks.route) {
+                        ArtworkListScreen(
+                            repository = repository,
+                            onBack = { navController.popBackStack() },
+                            onNavigate = { navController.navigate(it) },
+                        )
                     }
                     composable(
                         Screen.Artwork.route,

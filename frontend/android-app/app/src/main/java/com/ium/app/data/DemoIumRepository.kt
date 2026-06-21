@@ -60,13 +60,29 @@ class DemoIumRepository {
     private val cart = mutableStateMapOf("monet-scarf" to 1)
     private val liked = mutableStateListOf("monet-scarf")
     private val nfcTagged = mutableStateListOf("water-lilies")
+    private val remoteArtworks = mutableStateListOf<ArtworkUi>()
     val viewingRecords = mutableStateListOf(
         ViewingRecordUi("water-lilies", "2024.05.12 14:32", false),
         ViewingRecordUi("mont-sainte-victoire", "2024.05.12 15:10", true),
     )
 
+    fun artworks(): List<ArtworkUi> = if (remoteArtworks.isNotEmpty()) remoteArtworks else featuredArtworks
+
+    fun featuredArtwork(): ArtworkUi = artworks().first()
+
+    fun hasRemoteArtworks(): Boolean = remoteArtworks.isNotEmpty()
+
+    fun replaceRemoteArtworks(artworks: List<ArtworkUi>) {
+        remoteArtworks.clear()
+        remoteArtworks.addAll(artworks)
+    }
+
     fun artwork(id: String): ArtworkUi =
-        featuredArtworks.firstOrNull { it.id == id } ?: featuredArtworks.first()
+        if (remoteArtworks.isNotEmpty()) {
+            remoteArtworks.firstOrNull { it.id == id } ?: remoteArtworks.first()
+        } else {
+            featuredArtworks.firstOrNull { it.id == id } ?: featuredArtworks.first()
+        }
 
     fun goodsForArtwork(artworkId: String): List<GoodsUi> = goods.filter { it.artworkId == artworkId }
 

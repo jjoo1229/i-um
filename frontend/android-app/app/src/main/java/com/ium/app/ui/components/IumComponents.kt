@@ -144,7 +144,9 @@ fun IumBottomBar(
     ) {
         Screen.bottomTabs.forEach { screen ->
             val selected = when {
-                screen == Screen.Home -> currentRoute == Screen.Home.route || currentRoute?.startsWith("artwork/") == true
+                screen == Screen.Home -> currentRoute == Screen.Home.route ||
+                    currentRoute == Screen.Artworks.route ||
+                    currentRoute?.startsWith("artwork/") == true
                 else -> currentRoute == screen.route
             }
             NavigationBarItem(
