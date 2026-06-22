@@ -26,6 +26,10 @@ data class ArtworkUi(
     val location: String,
     val summary: String,
     val imageUrl: String,
+    val localImageUrl: String? = null,
+    val audioGuideUrl: String? = null,
+    val audioGuideScript: String? = null,
+    val audioGuideDurationMs: Int? = null,
     val source: String? = null,
     val externalId: String? = null,
     val sourceUrl: String? = null,
@@ -46,6 +50,10 @@ data class GoodsUi(
     val artworkId: String,
     val reason: String,
     val imageUrl: String,
+    val localImageUrl: String? = null,
+    val audioGuideUrl: String? = null,
+    val audioGuideScript: String? = null,
+    val audioGuideDurationMs: Int? = null,
 )
 
 data class CartItemUi(val goods: GoodsUi, val quantity: Int)
@@ -57,3 +65,10 @@ data class ViewingRecordUi(
 )
 
 data class ChatMessageUi(val role: String, val text: String)
+
+
+data class AudioGuideUi(
+    val script: String,
+    val audioUrl: String,
+    val durationMs: Int? = null,
+)

@@ -1,9 +1,6 @@
 package com.ium.app.ui.screens
 
-import android.os.Handler
-import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
+import android.media.MediaPlayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,9 +9,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,6 +22,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Subject
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
@@ -49,12 +54,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.ium.app.ai.docent.LocalDocentAi
 import com.ium.app.data.ChatMessageUi
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.data.ExplanationMode
+import com.ium.app.data.IumApiClient
+import com.ium.app.data.QwenTtsClient
 import com.ium.app.theme.IumBackground
 import com.ium.app.theme.IumBorderSubtle
 import com.ium.app.theme.IumBrand
@@ -67,82 +77,105 @@ import com.ium.app.theme.IumTextTertiary
 import com.ium.app.ui.components.IumDetailTopBar
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import java.util.Locale
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 @Composable
 fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: () -> Unit) {
     val artwork = remember(artworkId) { repository.artwork(artworkId) }
     val docentText = remember(artworkId) { repository.explanation(artworkId, ExplanationMode.EASY) }
-    val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
-    var ttsReady by remember { mutableStateOf(false) }
-    var playing by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(0f) }
-    var startedAtMs by remember { mutableStateOf(0L) }
-    val estimatedDurationMs = remember(docentText) {
-        (docentText.length * 115L).coerceIn(20_000L, 180_000L)
-    }
-    val utteranceId = remember(artworkId) { "docent-$artworkId-${UUID.randomUUID()}" }
-
-    fun speakFromStart() {
-        val engine = tts ?: return
-        progress = 0f
-        startedAtMs = System.currentTimeMillis()
-        engine.stop()
-        engine.speak(docentText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-    }
-
     val context = LocalContext.current
+    val apiClient = remember { IumApiClient() }
+    val ttsClient = remember { QwenTtsClient() }
+    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    var audioReady by remember { mutableStateOf(false) }
+    var audioError by remember { mutableStateOf<String?>(null) }
+    var audioSourceLabel by remember { mutableStateOf("Qwen TTS 해설") }
+    var playing by remember { mutableStateOf(false) }
+    var showTranscript by remember { mutableStateOf(false) }
+    var transcriptText by remember(artworkId) { mutableStateOf(docentText) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var durationMs by remember(docentText) {
+        mutableStateOf((docentText.length * 115L).coerceIn(20_000L, 180_000L).toInt())
+    }
+
+    fun playFromStart() {
+        val audio = player ?: return
+        progress = 0f
+        audio.seekTo(0)
+        audio.start()
+        playing = true
+    }
+
     DisposableEffect(context, artworkId) {
-        val engine = TextToSpeech(context) { status ->
-            mainHandler.post {
-                if (status == TextToSpeech.SUCCESS) {
-                    val result = tts?.setLanguage(Locale.KOREAN)
-                    ttsReady = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
-                    if (ttsReady) {
-                        speakFromStart()
-                    }
-                } else {
-                    ttsReady = false
-                }
-            }
-        }
-        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {
-                mainHandler.post { playing = true }
-            }
-
-            override fun onDone(utteranceId: String?) {
-                mainHandler.post {
-                    playing = false
-                    progress = 1f
-                }
-            }
-
-            @Suppress("OVERRIDE_DEPRECATION")
-            override fun onError(utteranceId: String?) {
-                mainHandler.post { playing = false }
-            }
-        })
-        tts = engine
         onDispose {
-            engine.stop()
-            engine.shutdown()
-            tts = null
-            ttsReady = false
+            player?.release()
+            player = null
+            audioReady = false
             playing = false
         }
     }
 
-    LaunchedEffect(playing, startedAtMs, estimatedDurationMs) {
+    LaunchedEffect(context, artworkId, docentText) {
+        audioReady = false
+        audioError = null
+        playing = false
+        progress = 0f
+        transcriptText = docentText
+        player?.release()
+        player = null
+
+        runCatching {
+            withContext(Dispatchers.IO) { apiClient.fetchAudioGuide(artworkId, ExplanationMode.EASY) }
+        }.recoverCatching {
+            val audioFile = withContext(Dispatchers.IO) {
+                ttsClient.synthesizeToCache(context.applicationContext, docentText)
+            }
+            com.ium.app.data.AudioGuideUi(
+                script = docentText,
+                audioUrl = audioFile.absolutePath,
+                durationMs = null,
+            )
+        }.onSuccess { audioGuide ->
+            transcriptText = audioGuide.script.ifBlank { docentText }
+            audioSourceLabel = if (audioGuide.audioUrl.startsWith("http")) "사전 생성 Qwen TTS 해설" else "실시간 Qwen TTS 해설"
+            val nextPlayer = MediaPlayer().apply {
+                setDataSource(audioGuide.audioUrl)
+                setOnCompletionListener {
+                    playing = false
+                    progress = 1f
+                }
+                prepare()
+            }
+            durationMs = audioGuide.durationMs ?: nextPlayer.duration.coerceAtLeast(durationMs)
+            player = nextPlayer
+            audioReady = true
+            playFromStart()
+        }.onFailure { throwable ->
+            audioError = throwable.message ?: "Qwen TTS 음성을 만들지 못했습니다."
+            audioReady = false
+        }
+    }
+
+    LaunchedEffect(playing, durationMs) {
         while (playing) {
-            val elapsed = System.currentTimeMillis() - startedAtMs
-            progress = (elapsed.toFloat() / estimatedDurationMs).coerceIn(0f, 0.98f)
+            val current = player?.currentPosition ?: 0
+            progress = (current.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 0.98f)
             delay(250)
         }
+    }
+
+    if (showTranscript) {
+        DocentTranscriptScreen(
+            artwork = artwork,
+            transcript = transcriptText,
+            progress = progress,
+            onClose = { showTranscript = false },
+        )
+        return
     }
 
     Column(
@@ -150,96 +183,332 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
             .fillMaxSize()
             .background(IumBrandDark),
     ) {
-        IumDetailTopBar(title = "음성 도슨트", onBack = onBack)
+        AudioDocentTopBar(title = "음성 도슨트", onBack = onBack)
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(horizontal = 26.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                repeat(3) { i ->
-                    Box(
-                        Modifier
-                            .size((244 - i * 48).dp)
-                            .border(1.dp, IumOak.copy(alpha = 0.3f), CircleShape),
-                    )
-                }
-                AsyncImage(
-                    model = artwork.imageUrl,
-                    contentDescription = artwork.title,
+            AsyncImage(
+                model = artwork.localImageUrl ?: artwork.imageUrl,
+                contentDescription = artwork.title,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1.08f)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color.White.copy(alpha = 0.18f)),
+                contentScale = ContentScale.Crop,
+            )
+            Spacer(Modifier.height(18.dp))
+            Text(
+                artworkDisplayTitle(artwork),
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 34.sp, lineHeight = 42.sp),
+                color = Color.White,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                artworkMetaLine(artwork, audioSourceLabel),
+                style = MaterialTheme.typography.labelMedium,
+                color = IumOak,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+            )
+            audioError?.let { message ->
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = IumBrandSoft,
                     modifier = Modifier
-                        .size(120.dp)
-                        .clip(RoundedCornerShape(8.dp)),
-                    contentScale = ContentScale.Crop,
+                        .fillMaxWidth()
+                        .padding(top = 14.dp),
                 )
             }
-            Text(
-                when {
-                    !ttsReady -> "음성 준비 중"
-                    playing -> "재생 중"
-                    progress >= 1f -> "재생 완료"
-                    else -> "정지됨"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = IumOak,
-                modifier = Modifier.padding(top = 32.dp),
-            )
-            Text(artwork.title, style = MaterialTheme.typography.displayLarge, color = Color.White)
-            Text("${artwork.artist} · 쉬운 해설", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.6f))
+            Spacer(Modifier.weight(1f))
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 32.dp)
-                    .height(6.dp)
+                    .height(5.dp)
                     .clip(RoundedCornerShape(50)),
-                color = IumBrandSoft,
-                trackColor = Color.White.copy(alpha = 0.15f),
+                color = IumOak,
+                trackColor = Color.White.copy(alpha = 0.22f),
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatDuration((estimatedDurationMs * progress).toLong()), color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.labelSmall)
-                Text(formatDuration(estimatedDurationMs), color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.labelSmall)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(formatDuration((durationMs * progress).toLong()), color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.labelSmall)
+                Text(formatDuration(durationMs.toLong()), color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.labelSmall)
             }
             Row(
-                Modifier.padding(top = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 18.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { if (ttsReady) speakFromStart() }) {
-                    Icon(Icons.Default.Replay10, null, tint = Color.White.copy(alpha = 0.75f))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .border(1.dp, IumOak.copy(alpha = 0.38f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text("1.0x", color = IumOak, style = MaterialTheme.typography.labelMedium)
+                }
+                IconButton(onClick = { if (audioReady) playFromStart() }) {
+                    Icon(Icons.Default.Replay10, null, tint = IumOak)
                 }
                 IconButton(
                     onClick = {
-                        if (!ttsReady) return@IconButton
+                        val audio = player ?: return@IconButton
+                        if (!audioReady) return@IconButton
                         if (playing) {
-                            tts?.stop()
+                            audio.pause()
                             playing = false
                         } else {
-                            speakFromStart()
+                            audio.start()
+                            playing = true
                         }
                     },
                     modifier = Modifier
-                        .size(64.dp)
+                        .size(72.dp)
                         .clip(CircleShape)
-                        .background(IumBrandSoft),
+                        .background(IumOak),
                 ) {
                     Icon(
                         if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                         null,
                         tint = IumBrandDark,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(38.dp),
                     )
                 }
-                IconButton(onClick = {}) {
-                    Icon(Icons.Default.Forward10, null, tint = Color.White.copy(alpha = 0.75f))
+                IconButton(
+                    onClick = {
+                        val audio = player ?: return@IconButton
+                        val nextPosition = (audio.currentPosition + 10_000).coerceAtMost(durationMs)
+                        audio.seekTo(nextPosition)
+                        progress = (nextPosition.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    },
+                ) {
+                    Icon(Icons.Default.Forward10, null, tint = IumOak)
                 }
+                IconButton(onClick = { showTranscript = true }) {
+                    Icon(Icons.AutoMirrored.Filled.Subject, null, tint = IumOak)
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .padding(top = 18.dp)
+                    .navigationBarsPadding()
+                    .clip(CircleShape)
+                    .background(IumOak)
+                    .clickable { showTranscript = true }
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Subject, null, tint = IumBrandDark, modifier = Modifier.size(18.dp))
+                Text("해설 텍스트 보기", color = IumBrandDark, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Icon(Icons.Default.KeyboardArrowUp, null, tint = IumBrandDark, modifier = Modifier.size(18.dp))
             }
         }
     }
 }
 
+@Composable
+private fun AudioDocentTopBar(title: String, onBack: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White, modifier = Modifier.size(30.dp))
+        }
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            color = Color.White,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        IconButton(onClick = {}) {
+            Icon(Icons.Default.MoreVert, null, tint = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun DocentTranscriptScreen(
+    artwork: com.ium.app.data.ArtworkUi,
+    transcript: String,
+    progress: Float,
+    onClose: () -> Unit,
+) {
+    val segments = remember(transcript) { transcriptSegments(transcript) }
+    val activeIndex = activeTranscriptIndex(segments, progress)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(IumBrandDark),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Default.Close, null, tint = IumOak.copy(alpha = 0.72f), modifier = Modifier.size(20.dp))
+            }
+            Text(
+                artwork.titleEn.ifBlank { artwork.title },
+                modifier = Modifier.weight(1f),
+                color = IumOak.copy(alpha = 0.78f),
+                style = MaterialTheme.typography.titleMedium,
+                fontFamily = FontFamily.Serif,
+            )
+            IconButton(onClick = {}) {
+                Icon(Icons.Default.Share, null, tint = IumOak.copy(alpha = 0.72f), modifier = Modifier.size(19.dp))
+            }
+        }
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            item {
+                Row(
+                    modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AsyncImage(
+                        model = artwork.localImageUrl ?: artwork.imageUrl,
+                        contentDescription = artwork.title,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color.White.copy(alpha = 0.18f)),
+                        contentScale = ContentScale.Crop,
+                    )
+                    Column {
+                        Text(
+                            artworkDisplayTitle(artwork),
+                            color = IumOak.copy(alpha = 0.75f),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            artwork.artist.uppercase(),
+                            color = IumOak.copy(alpha = 0.45f),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+            }
+            items(segments.size) { index ->
+                val segment = segments[index]
+                val isActive = index == activeIndex
+                Text(
+                    segment.text,
+                    color = if (isActive) IumBrandSoft.copy(alpha = 0.88f) else IumBrandSoft.copy(alpha = 0.28f),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 19.sp,
+                        lineHeight = 27.sp,
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                    ),
+                )
+            }
+            item { Spacer(Modifier.height(14.dp)) }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 20.dp),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(IumOak)
+                    .clickable { }
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Default.Share, null, tint = IumBrandDark, modifier = Modifier.size(16.dp))
+                Text("공유", color = IumBrandDark, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+private fun artworkDisplayTitle(artwork: com.ium.app.data.ArtworkUi): String {
+    val english = artwork.titleEn.ifBlank { artwork.englishTitle.orEmpty() }
+    return if (english.isNotBlank() && !english.equals(artwork.title, ignoreCase = true)) {
+        "${artwork.title} ($english)"
+    } else {
+        artwork.title
+    }
+}
+
+private fun artworkMetaLine(artwork: com.ium.app.data.ArtworkUi, fallback: String): String {
+    val parts = listOf(artwork.artist.uppercase(), artwork.year, artwork.material.ifBlank { artwork.materialDetail.orEmpty() })
+        .filter { it.isNotBlank() }
+    return parts.ifEmpty { listOf(fallback) }.joinToString("  |  ")
+}
+
+private data class TranscriptSegment(
+    val text: String,
+    val startProgress: Float,
+    val endProgress: Float,
+)
+
+private fun transcriptSegments(text: String): List<TranscriptSegment> {
+    val normalized = text.replace(Regex("\\s+"), " ").trim()
+    if (normalized.isBlank()) {
+        return listOf(TranscriptSegment("아직 표시할 해설 텍스트가 없습니다.", 0f, 1f))
+    }
+
+    val sentences = Regex("(?<=[.!?。！？])\\s+")
+        .split(normalized)
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+    val blocks = if (sentences.size <= 1) listOf(normalized) else sentences
+
+    val weights = blocks.map { block ->
+        val spokenLength = block.count { it.isLetterOrDigit() || it.code > 127 }.coerceAtLeast(1)
+        spokenLength + 10
+    }
+    val totalWeight = weights.sum().coerceAtLeast(1)
+    var accumulated = 0
+
+    return blocks.mapIndexed { index, block ->
+        val start = accumulated.toFloat() / totalWeight
+        accumulated += weights[index]
+        val end = accumulated.toFloat() / totalWeight
+        TranscriptSegment(block, start, end)
+    }
+}
+
+private fun activeTranscriptIndex(segments: List<TranscriptSegment>, progress: Float): Int {
+    if (segments.isEmpty()) return 0
+    val current = progress.coerceIn(0f, 1f)
+    return segments.indexOfFirst { current >= it.startProgress && current < it.endProgress }
+        .takeIf { it >= 0 }
+        ?: segments.lastIndex
+}
 private fun formatDuration(durationMs: Long): String {
     val totalSeconds = (durationMs / 1000).coerceAtLeast(0)
     val minutes = totalSeconds / 60

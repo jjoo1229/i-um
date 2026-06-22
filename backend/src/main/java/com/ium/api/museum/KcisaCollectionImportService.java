@@ -29,7 +29,7 @@ class KcisaCollectionImportService {
     private static final String SOURCE = "KCISA_CPM_003";
     private static final String COLLECTION_EXHIBITION_ID = "national-museum-collection";
     private static final String UNKNOWN_ARTIST_ID = "unknown-artist";
-    private static final Pattern IMAGE_FILE_PATTERN = Pattern.compile("이미지파일명:([^,\\s]+)");
+    private static final Pattern IMAGE_FILE_PATTERN = Pattern.compile("이미지파일명:([^,]+)");
     private static final Pattern RELIC_IMAGE_PATTERN = Pattern.compile(
             "[\"'](?<path>/relic_image/[^\"']+)[\"']",
             Pattern.CASE_INSENSITIVE
@@ -162,7 +162,8 @@ class KcisaCollectionImportService {
         return !StringUtils.hasText(artwork.getEnglishTitle())
                 || !StringUtils.hasText(artwork.getPeriod())
                 || !StringUtils.hasText(artwork.getMaterialDetail())
-                || !StringUtils.hasText(artwork.getCategory());
+                || !StringUtils.hasText(artwork.getCategory())
+                || !StringUtils.hasText(artwork.getImageUrl());
     }
 
     private Exhibition ensureCollectionExhibition() {
@@ -266,11 +267,15 @@ class KcisaCollectionImportService {
             return null;
         }
 
+        String normalizedImageFileName = imageFileName.replaceAll("\\s+", "");
         Matcher matcher = RELIC_IMAGE_PATTERN.matcher(detailHtml);
         while (matcher.find()) {
-            String path = matcher.group("path").replace("&amp;", "&");
-            if (path.endsWith(imageFileName)) {
-                return "https://www.museum.go.kr" + path;
+            String path = matcher.group("path")
+                    .replace("&amp;", "&")
+                    .replace("/relic_image//", "/relic_image/");
+            String comparablePath = path.replaceAll("\\s+", "");
+            if (comparablePath.endsWith(normalizedImageFileName)) {
+                return "https://www.museum.go.kr" + path.replace(" ", "%20");
             }
         }
         log.warn("KCISA image lookup failed. imageFileName={}, sourceUrl={}", imageFileName, sourceUrl);
@@ -282,7 +287,7 @@ class KcisaCollectionImportService {
             return null;
         }
         Matcher matcher = IMAGE_FILE_PATTERN.matcher(subDescription);
-        return matcher.find() ? matcher.group(1).trim() : null;
+        return matcher.find() ? matcher.group(1).trim().replaceAll("\\s+", "") : null;
     }
 
     private String englishTitle(KcisaCollectionResponse.Item item) {
