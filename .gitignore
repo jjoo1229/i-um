@@ -13,5 +13,7 @@ local.properties
 
 .env
 *.log
+*.litertlm
+models/
 
 ium_postgres_data/
