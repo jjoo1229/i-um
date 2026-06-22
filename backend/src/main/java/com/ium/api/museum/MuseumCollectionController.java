@@ -39,4 +39,19 @@ public class MuseumCollectionController {
         }
         return importer.importPage(pageNo, numOfRows);
     }
+
+    @PostMapping("/metadata/backfill")
+    @Operation(
+            summary = "기존 소장품 메타데이터 보강",
+            description = "이미 DB에 저장된 KCISA 소장품의 sourceUrl 상세 페이지를 다시 읽어 영문명, 국적/시대, 재질, 분류, 출토지, 크기 값을 채웁니다. KCISA_SERVICE_KEY 없이도 실행할 수 있습니다."
+    )
+    KcisaCollectionImportService.MetadataBackfillResult backfillMetadata(
+            @Parameter(description = "한 번에 보강할 최대 작품 수. 1부터 100까지 허용합니다.", example = "20")
+            @RequestParam(name = "limit", defaultValue = "20") int limit
+    ) {
+        if (limit < 1 || limit > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be between 1 and 100");
+        }
+        return importer.backfillVisitorMetadata(limit);
+    }
 }

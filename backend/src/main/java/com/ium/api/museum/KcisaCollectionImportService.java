@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.util.HtmlUtils;
 
 @Service
 class KcisaCollectionImportService {
@@ -33,6 +34,7 @@ class KcisaCollectionImportService {
             "[\"'](?<path>/relic_image/[^\"']+)[\"']",
             Pattern.CASE_INSENSITIVE
     );
+    private static final Pattern HTML_TAG_PATTERN = Pattern.compile("<[^>]+>");
 
     private final KcisaCollectionClient client;
     private final ArtworkRepository artworks;
@@ -62,9 +64,9 @@ class KcisaCollectionImportService {
         for (KcisaCollectionResponse.Item item : response.items()) {
             String externalId = externalId(item);
             Artist artist = ensureArtist(item.artist());
-            String imageUrl = imageUrl(item);
+            DetailMetadata detailMetadata = detailMetadata(item);
             String artworkId = artworkId(externalId);
-            if (StringUtils.hasText(imageUrl)) {
+            if (StringUtils.hasText(detailMetadata.imageUrl())) {
                 imageResolvedCount++;
             } else if (StringUtils.hasText(imageFileName(item.subDescription()))) {
                 imageMissingArtworkIds.add(artworkId);
@@ -74,28 +76,40 @@ class KcisaCollectionImportService {
                             artworkId,
                             title(item),
                             yearLabel(item),
-                            material(item),
-                            imageUrl,
+                            material(item, detailMetadata),
+                            detailMetadata.imageUrl(),
                             summary(item),
                             artist,
                             collection,
                             SOURCE,
                             externalId,
                             blankToNull(item.url()),
-                            blankToNull(item.sizing()),
+                            sizing(item, detailMetadata),
+                            englishTitle(item),
+                            firstText(hanjaTitle(item), detailMetadata.alternateTitle()),
+                            detailMetadata.period(),
+                            detailMetadata.materialDetail(),
+                            detailMetadata.category(),
+                            detailMetadata.excavationPlace(),
                             originalMetadata(item)
                     ));
 
             artwork.updateImportedData(
                     title(item),
                     yearLabel(item),
-                    material(item),
-                    imageUrl,
+                    material(item, detailMetadata),
+                    detailMetadata.imageUrl(),
                     summary(item),
                     artist,
                     collection,
                     blankToNull(item.url()),
-                    blankToNull(item.sizing()),
+                    sizing(item, detailMetadata),
+                    englishTitle(item),
+                    firstText(hanjaTitle(item), detailMetadata.alternateTitle()),
+                    detailMetadata.period(),
+                    detailMetadata.materialDetail(),
+                    detailMetadata.category(),
+                    detailMetadata.excavationPlace(),
                     originalMetadata(item)
             );
             importedArtworkIds.add(artworks.save(artwork).getId());
@@ -110,6 +124,45 @@ class KcisaCollectionImportService {
                 imageResolvedCount,
                 imageMissingArtworkIds
         );
+    }
+
+    @Transactional
+    MetadataBackfillResult backfillVisitorMetadata(int limit) {
+        List<Artwork> targets = artworks.findAll().stream()
+                .filter(artwork -> SOURCE.equals(artwork.getSource()))
+                .filter(artwork -> StringUtils.hasText(artwork.getSourceUrl()))
+                .filter(this::needsVisitorMetadata)
+                .limit(limit)
+                .toList();
+
+        List<String> updatedArtworkIds = new ArrayList<>();
+        for (Artwork artwork : targets) {
+            DetailMetadata detailMetadata = detailMetadata(artwork.getSourceUrl(), imageFileName(artwork.getOriginalMetadata()));
+            if (detailMetadata.isEmpty() && !StringUtils.hasText(englishTitle(artwork.getOriginalMetadata()))) {
+                continue;
+            }
+            artwork.updateVisitorMetadata(
+                    firstText(detailMetadata.materialDetail(), artwork.getMaterial()),
+                    firstText(detailMetadata.imageUrl(), artwork.getImageUrl()),
+                    firstText(detailMetadata.sizing(), artwork.getSizing()),
+                    englishTitle(artwork.getOriginalMetadata()),
+                    firstText(hanjaTitle(artwork.getOriginalMetadata()), detailMetadata.alternateTitle()),
+                    detailMetadata.period(),
+                    detailMetadata.materialDetail(),
+                    detailMetadata.category(),
+                    detailMetadata.excavationPlace()
+            );
+            updatedArtworkIds.add(artworks.save(artwork).getId());
+        }
+
+        return new MetadataBackfillResult(targets.size(), updatedArtworkIds.size(), updatedArtworkIds);
+    }
+
+    private boolean needsVisitorMetadata(Artwork artwork) {
+        return !StringUtils.hasText(artwork.getEnglishTitle())
+                || !StringUtils.hasText(artwork.getPeriod())
+                || !StringUtils.hasText(artwork.getMaterialDetail())
+                || !StringUtils.hasText(artwork.getCategory());
     }
 
     private Exhibition ensureCollectionExhibition() {
@@ -150,7 +203,17 @@ class KcisaCollectionImportService {
         return blankToNull(item.issuedDate());
     }
 
-    private String material(KcisaCollectionResponse.Item item) {
+    private String material(KcisaCollectionResponse.Item item, DetailMetadata detailMetadata) {
+        if (StringUtils.hasText(detailMetadata.materialDetail())) {
+            return detailMetadata.materialDetail();
+        }
+        return blankToNull(item.sizing());
+    }
+
+    private String sizing(KcisaCollectionResponse.Item item, DetailMetadata detailMetadata) {
+        if (StringUtils.hasText(detailMetadata.sizing())) {
+            return detailMetadata.sizing();
+        }
         return blankToNull(item.sizing());
     }
 
@@ -164,15 +227,42 @@ class KcisaCollectionImportService {
         return title(item);
     }
 
-    private String imageUrl(KcisaCollectionResponse.Item item) {
-        String imageFileName = imageFileName(item.subDescription());
-        if (!StringUtils.hasText(imageFileName) || !StringUtils.hasText(item.url())) {
-            return null;
+    private DetailMetadata detailMetadata(KcisaCollectionResponse.Item item) {
+        if (!StringUtils.hasText(item.url())) {
+            return DetailMetadata.empty();
         }
 
-        String detailHtml = fetchDetailHtml(item.url());
+        return detailMetadata(item.url(), imageFileName(item.subDescription()));
+    }
+
+    private DetailMetadata detailMetadata(String sourceUrl, String imageFileName) {
+        if (!StringUtils.hasText(sourceUrl)) {
+            return DetailMetadata.empty();
+        }
+
+        String detailHtml = fetchDetailHtml(sourceUrl);
         if (!StringUtils.hasText(detailHtml)) {
-            log.warn("KCISA image lookup skipped because detail HTML was empty. sourceUrl={}", item.url());
+            log.warn("KCISA detail metadata lookup skipped because detail HTML was empty. sourceUrl={}", sourceUrl);
+            return DetailMetadata.empty();
+        }
+
+        return new DetailMetadata(
+                imageUrl(imageFileName, detailHtml, sourceUrl),
+                detailValue(detailHtml, "다른명칭"),
+                detailValue(detailHtml, "국적/시대"),
+                detailValue(detailHtml, "출토지"),
+                detailValue(detailHtml, "재질"),
+                detailValue(detailHtml, "분류"),
+                detailValue(detailHtml, "크기")
+        );
+    }
+
+    private String imageUrl(KcisaCollectionResponse.Item item, String detailHtml) {
+        return imageUrl(imageFileName(item.subDescription()), detailHtml, item.url());
+    }
+
+    private String imageUrl(String imageFileName, String detailHtml, String sourceUrl) {
+        if (!StringUtils.hasText(imageFileName)) {
             return null;
         }
 
@@ -183,7 +273,7 @@ class KcisaCollectionImportService {
                 return "https://www.museum.go.kr" + path;
             }
         }
-        log.warn("KCISA image lookup failed. imageFileName={}, sourceUrl={}", imageFileName, item.url());
+        log.warn("KCISA image lookup failed. imageFileName={}, sourceUrl={}", imageFileName, sourceUrl);
         return null;
     }
 
@@ -193,6 +283,48 @@ class KcisaCollectionImportService {
         }
         Matcher matcher = IMAGE_FILE_PATTERN.matcher(subDescription);
         return matcher.find() ? matcher.group(1).trim() : null;
+    }
+
+    private String englishTitle(KcisaCollectionResponse.Item item) {
+        return subDescriptionValue(item.subDescription(), "유물영문명");
+    }
+
+    private String englishTitle(String metadata) {
+        return subDescriptionValue(metadata, "유물영문명");
+    }
+
+    private String hanjaTitle(KcisaCollectionResponse.Item item) {
+        return subDescriptionValue(item.subDescription(), "유물한자명");
+    }
+
+    private String hanjaTitle(String metadata) {
+        return subDescriptionValue(metadata, "유물한자명");
+    }
+
+    private String subDescriptionValue(String subDescription, String label) {
+        if (!StringUtils.hasText(subDescription)) {
+            return null;
+        }
+        Pattern pattern = Pattern.compile(Pattern.quote(label) + "\\s*:\\s*(.*?)(?=\\s*,\\s*[^,\\s]+\\s*:|$)");
+        Matcher matcher = pattern.matcher(subDescription);
+        return matcher.find() ? blankToNull(matcher.group(1)) : null;
+    }
+
+    private String detailValue(String detailHtml, String label) {
+        Pattern pattern = Pattern.compile(
+                "<li>\\s*<strong>\\s*" + Pattern.quote(label) + "\\s*</strong>\\s*<p>(.*?)</p>\\s*</li>",
+                Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+        );
+        Matcher matcher = pattern.matcher(detailHtml);
+        if (!matcher.find()) {
+            return null;
+        }
+        String withoutTags = HTML_TAG_PATTERN.matcher(matcher.group(1)).replaceAll(" ");
+        String decoded = HtmlUtils.htmlUnescape(withoutTags)
+                .replace('\u00a0', ' ')
+                .replaceAll("\\s+", " ")
+                .trim();
+        return blankToNull(decoded);
     }
 
     private String fetchDetailHtml(String sourceUrl) {
@@ -240,6 +372,10 @@ class KcisaCollectionImportService {
         return StringUtils.hasText(value) ? value.trim() : null;
     }
 
+    private String firstText(String first, String second) {
+        return StringUtils.hasText(first) ? first.trim() : blankToNull(second);
+    }
+
     private String blankToEmpty(String value) {
         return StringUtils.hasText(value) ? value.trim() : "";
     }
@@ -253,5 +389,36 @@ class KcisaCollectionImportService {
             int imageResolvedCount,
             List<String> imageMissingArtworkIds
     ) {
+    }
+
+    record MetadataBackfillResult(
+            int targetCount,
+            int updatedCount,
+            List<String> artworkIds
+    ) {
+    }
+
+    record DetailMetadata(
+            String imageUrl,
+            String alternateTitle,
+            String period,
+            String excavationPlace,
+            String materialDetail,
+            String category,
+            String sizing
+    ) {
+        static DetailMetadata empty() {
+            return new DetailMetadata(null, null, null, null, null, null, null);
+        }
+
+        boolean isEmpty() {
+            return !StringUtils.hasText(imageUrl)
+                    && !StringUtils.hasText(alternateTitle)
+                    && !StringUtils.hasText(period)
+                    && !StringUtils.hasText(excavationPlace)
+                    && !StringUtils.hasText(materialDetail)
+                    && !StringUtils.hasText(category)
+                    && !StringUtils.hasText(sizing);
+        }
     }
 }

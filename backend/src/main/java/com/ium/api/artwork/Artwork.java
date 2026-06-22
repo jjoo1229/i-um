@@ -19,6 +19,12 @@ public class Artwork {
     private String externalId;
     private String sourceUrl;
     private String sizing;
+    private String englishTitle;
+    private String hanjaTitle;
+    private String period;
+    private String materialDetail;
+    private String category;
+    private String excavationPlace;
     private String originalMetadata;
     @ManyToOne(fetch = FetchType.EAGER)
     private Artist artist;
@@ -41,6 +47,12 @@ public class Artwork {
             String externalId,
             String sourceUrl,
             String sizing,
+            String englishTitle,
+            String hanjaTitle,
+            String period,
+            String materialDetail,
+            String category,
+            String excavationPlace,
             String originalMetadata
     ) {
         this.id = id;
@@ -55,6 +67,12 @@ public class Artwork {
         this.externalId = externalId;
         this.sourceUrl = sourceUrl;
         this.sizing = sizing;
+        this.englishTitle = englishTitle;
+        this.hanjaTitle = hanjaTitle;
+        this.period = period;
+        this.materialDetail = materialDetail;
+        this.category = category;
+        this.excavationPlace = excavationPlace;
         this.originalMetadata = originalMetadata;
     }
 
@@ -68,6 +86,12 @@ public class Artwork {
             Exhibition exhibition,
             String sourceUrl,
             String sizing,
+            String englishTitle,
+            String hanjaTitle,
+            String period,
+            String materialDetail,
+            String category,
+            String excavationPlace,
             String originalMetadata
     ) {
         this.title = title;
@@ -79,7 +103,35 @@ public class Artwork {
         this.exhibition = exhibition;
         this.sourceUrl = sourceUrl;
         this.sizing = sizing;
+        this.englishTitle = englishTitle;
+        this.hanjaTitle = hanjaTitle;
+        this.period = period;
+        this.materialDetail = materialDetail;
+        this.category = category;
+        this.excavationPlace = excavationPlace;
         this.originalMetadata = originalMetadata;
+    }
+
+    public void updateVisitorMetadata(
+            String material,
+            String imageUrl,
+            String sizing,
+            String englishTitle,
+            String hanjaTitle,
+            String period,
+            String materialDetail,
+            String category,
+            String excavationPlace
+    ) {
+        this.material = material;
+        this.imageUrl = imageUrl;
+        this.sizing = sizing;
+        this.englishTitle = englishTitle;
+        this.hanjaTitle = hanjaTitle;
+        this.period = period;
+        this.materialDetail = materialDetail;
+        this.category = category;
+        this.excavationPlace = excavationPlace;
     }
 
     public String getId() {
@@ -120,6 +172,30 @@ public class Artwork {
 
     public String getSizing() {
         return sizing;
+    }
+
+    public String getEnglishTitle() {
+        return englishTitle;
+    }
+
+    public String getHanjaTitle() {
+        return hanjaTitle;
+    }
+
+    public String getPeriod() {
+        return period;
+    }
+
+    public String getMaterialDetail() {
+        return materialDetail;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public String getExcavationPlace() {
+        return excavationPlace;
     }
 
     public String getOriginalMetadata() {
