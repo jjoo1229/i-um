@@ -1,5 +1,9 @@
 package com.ium.app.ui.screens
 
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -31,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -64,13 +68,82 @@ import com.ium.app.ui.components.IumDetailTopBar
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import java.util.Locale
 import java.util.UUID
 
 @Composable
 fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: () -> Unit) {
     val artwork = remember(artworkId) { repository.artwork(artworkId) }
-    var playing by remember { mutableStateOf(true) }
-    var progress by remember { mutableFloatStateOf(0.38f) }
+    val docentText = remember(artworkId) { repository.explanation(artworkId, ExplanationMode.EASY) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    var ttsReady by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(false) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var startedAtMs by remember { mutableStateOf(0L) }
+    val estimatedDurationMs = remember(docentText) {
+        (docentText.length * 115L).coerceIn(20_000L, 180_000L)
+    }
+    val utteranceId = remember(artworkId) { "docent-$artworkId-${UUID.randomUUID()}" }
+
+    fun speakFromStart() {
+        val engine = tts ?: return
+        progress = 0f
+        startedAtMs = System.currentTimeMillis()
+        engine.stop()
+        engine.speak(docentText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+    }
+
+    val context = LocalContext.current
+    DisposableEffect(context, artworkId) {
+        val engine = TextToSpeech(context) { status ->
+            mainHandler.post {
+                if (status == TextToSpeech.SUCCESS) {
+                    val result = tts?.setLanguage(Locale.KOREAN)
+                    ttsReady = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
+                    if (ttsReady) {
+                        speakFromStart()
+                    }
+                } else {
+                    ttsReady = false
+                }
+            }
+        }
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                mainHandler.post { playing = true }
+            }
+
+            override fun onDone(utteranceId: String?) {
+                mainHandler.post {
+                    playing = false
+                    progress = 1f
+                }
+            }
+
+            @Suppress("OVERRIDE_DEPRECATION")
+            override fun onError(utteranceId: String?) {
+                mainHandler.post { playing = false }
+            }
+        })
+        tts = engine
+        onDispose {
+            engine.stop()
+            engine.shutdown()
+            tts = null
+            ttsReady = false
+            playing = false
+        }
+    }
+
+    LaunchedEffect(playing, startedAtMs, estimatedDurationMs) {
+        while (playing) {
+            val elapsed = System.currentTimeMillis() - startedAtMs
+            progress = (elapsed.toFloat() / estimatedDurationMs).coerceIn(0f, 0.98f)
+            delay(250)
+        }
+    }
 
     Column(
         Modifier
@@ -102,7 +175,17 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
                     contentScale = ContentScale.Crop,
                 )
             }
-            Text("재생 중", style = MaterialTheme.typography.labelSmall, color = IumOak, modifier = Modifier.padding(top = 32.dp))
+            Text(
+                when {
+                    !ttsReady -> "음성 준비 중"
+                    playing -> "재생 중"
+                    progress >= 1f -> "재생 완료"
+                    else -> "정지됨"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = IumOak,
+                modifier = Modifier.padding(top = 32.dp),
+            )
             Text(artwork.title, style = MaterialTheme.typography.displayLarge, color = Color.White)
             Text("${artwork.artist} · 쉬운 해설", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.6f))
             LinearProgressIndicator(
@@ -116,19 +199,27 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
                 trackColor = Color.White.copy(alpha = 0.15f),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("00:58", color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.labelSmall)
-                Text("02:30", color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.labelSmall)
+                Text(formatDuration((estimatedDurationMs * progress).toLong()), color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.labelSmall)
+                Text(formatDuration(estimatedDurationMs), color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.labelSmall)
             }
             Row(
                 Modifier.padding(top = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = {}) {
+                IconButton(onClick = { if (ttsReady) speakFromStart() }) {
                     Icon(Icons.Default.Replay10, null, tint = Color.White.copy(alpha = 0.75f))
                 }
                 IconButton(
-                    onClick = { playing = !playing },
+                    onClick = {
+                        if (!ttsReady) return@IconButton
+                        if (playing) {
+                            tts?.stop()
+                            playing = false
+                        } else {
+                            speakFromStart()
+                        }
+                    },
                     modifier = Modifier
                         .size(64.dp)
                         .clip(CircleShape)
@@ -147,6 +238,13 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
             }
         }
     }
+}
+
+private fun formatDuration(durationMs: Long): String {
+    val totalSeconds = (durationMs / 1000).coerceAtLeast(0)
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return "%02d:%02d".format(minutes, seconds)
 }
 
 @Composable
