@@ -50,7 +50,7 @@ fun Uri.extractArtworkId(): String? {
 }
 
 @Composable
-fun IumApp(initialArtworkId: String?) {
+fun IumApp(nfcArtworkId: String?) {
     val navController = rememberNavController()
     val repository = remember { DemoIumRepository() }
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
@@ -59,15 +59,27 @@ fun IumApp(initialArtworkId: String?) {
         currentRoute == Screen.Artworks.route ||
         currentRoute?.startsWith("artwork/") == true
 
-    LaunchedEffect(initialArtworkId) {
-        if (initialArtworkId != null) {
-            repository.tagArtwork(initialArtworkId)
-            navController.navigate(Screen.Artwork.route(initialArtworkId)) {
-                popUpTo(Screen.Splash.route) { inclusive = true }
-            }
+    fun openNfcArtwork(artworkId: String) {
+        repository.tagArtwork(artworkId)
+        navController.navigate(Screen.Artwork.route(artworkId)) {
+            launchSingleTop = true
+            popUpTo(Screen.Splash.route) { inclusive = true }
         }
     }
 
+    LaunchedEffect(nfcArtworkId) {
+        if (nfcArtworkId != null) {
+            openNfcArtwork(nfcArtworkId)
+        }
+    }
+
+    val onNfcArtworkTag: (String) -> Unit = { artworkId ->
+        repository.tagArtwork(artworkId)
+        navController.navigate(Screen.Artwork.route(artworkId)) {
+            launchSingleTop = true
+            popUpTo(Screen.Home.route) { saveState = true }
+        }
+    }
     IumTheme {
         Surface(modifier = Modifier.fillMaxSize()) {
             Scaffold(
@@ -99,7 +111,10 @@ fun IumApp(initialArtworkId: String?) {
                         HomeScreen(repository) { navController.navigate(it) }
                     }
                     composable(Screen.NfcGuide.route) {
-                        NfcGuideScreen { navController.navigate(Screen.My.route) }
+                        NfcGuideScreen(
+                            onMyClick = { navController.navigate(Screen.My.route) },
+                            onArtworkTag = onNfcArtworkTag,
+                        )
                     }
                     composable(Screen.Goods.route) {
                         GoodsScreen(
@@ -134,7 +149,7 @@ fun IumApp(initialArtworkId: String?) {
                         arguments = listOf(navArgument("artworkId") { type = NavType.StringType }),
                     ) { entry ->
                         val id = entry.arguments?.getString("artworkId").orEmpty()
-                        val fromNfc = initialArtworkId == id || repository.isNfcTagged(id)
+                        val fromNfc = nfcArtworkId == id || repository.isNfcTagged(id)
                         ArtworkDetailScreen(
                             repository,
                             id,

@@ -1,19 +1,19 @@
 package com.ium.app.ui.screens
 
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.Nfc
@@ -22,26 +22,39 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.ium.app.disableArtworkNfcReader
+import com.ium.app.enableArtworkNfcReader
 import com.ium.app.theme.IumBrand
-import com.ium.app.theme.IumBackground
-import com.ium.app.theme.IumBrandSoft
-import com.ium.app.theme.IumOak
-import com.ium.app.theme.IumSurface
-import com.ium.app.theme.IumTextSecondary
-import com.ium.app.theme.IumTextTertiary
 import com.ium.app.ui.components.IumBrandHeader
-import com.ium.app.ui.components.IumOutlinedCard
-import com.ium.app.ui.components.IumPrimaryButton
+
+private val NfcScanBackground = Color.Black
+private val NfcScanRing = Color(0xFF272727)
+private val NfcScanPrimaryText = Color(0xFFF2F2F2)
+private val NfcScanSecondaryText = Color(0xFF7B7B7B)
+private val NfcScanIconBackground = Color(0xFF111111)
 
 @Composable
-fun NfcGuideScreen(onMyClick: () -> Unit) {
+fun NfcGuideScreen(onMyClick: () -> Unit, onArtworkTag: (String) -> Unit) {
+    val activity = LocalContext.current as? Activity
+    val currentOnArtworkTag = rememberUpdatedState(onArtworkTag)
+
+    DisposableEffect(activity) {
+        activity?.enableArtworkNfcReader { artworkId ->
+            currentOnArtworkTag.value(artworkId)
+        }
+        onDispose { activity?.disableArtworkNfcReader() }
+    }
+
     Column(Modifier.fillMaxSize()) {
         IumBrandHeader(
             onMenuClick = {},
@@ -50,109 +63,90 @@ fun NfcGuideScreen(onMyClick: () -> Unit) {
             actionLabel = "마이",
         )
         Column(
-            Modifier
+            modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .background(NfcScanBackground)
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            IumOutlinedCard {
-                Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(
-                        Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(IumBrandSoft),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Default.Nfc, null, tint = IumBrand, modifier = Modifier.size(22.dp))
-                    }
-                    Column {
-                        Text("NFC 태그", style = MaterialTheme.typography.labelLarge, color = IumBrand)
-                        Text(
-                            "작품 앞에서 태그하면 해설, 음성 도슨트, 관련 굿즈가 바로 열립니다.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = IumTextSecondary,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-                }
-            }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(vertical = 24.dp),
-                contentAlignment = Alignment.Center,
+            Spacer(Modifier.height(122.dp))
+
+            NfcScanGraphic()
+
+            Spacer(Modifier.height(34.dp))
+
+            Text(
+                text = "작품 옆의 NFC 마크에\n휴대폰을 가까이 대주세요.",
+                style = MaterialTheme.typography.titleLarge,
+                color = NfcScanPrimaryText,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = "작품의 상세 정보와 AI 도슨트의\n특별한 해설이 시작됩니다.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = NfcScanSecondaryText,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 18.dp),
+            )
+
+            Spacer(Modifier.weight(1f))
+
+            Row(
+                modifier = Modifier.padding(bottom = 30.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-                    repeat(3) { i ->
-                        Box(
-                            Modifier
-                                .size((304 - i * 64).dp)
-                                .border(1.dp, IumOak.copy(alpha = 0.72f - i * 0.18f), CircleShape),
-                        )
-                    }
-                    Box(
-                        Modifier
-                            .size(236.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(IumSurface)
-                            .border(1.dp, IumOak.copy(alpha = 0.8f), RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(160.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(IumBrandSoft.copy(alpha = 0.4f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Default.Nfc, null, tint = IumBrand, modifier = Modifier.size(64.dp))
-                        }
-                        Box(
-                            Modifier
-                                .size(64.dp)
-                                .clip(CircleShape)
-                                .background(IumBrand),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Default.Nfc, null, tint = IumBackground, modifier = Modifier.size(34.dp))
-                        }
-                    }
-                }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Text("READY TO SCAN", style = MaterialTheme.typography.labelSmall, color = IumTextTertiary)
-                Text(
-                    "작품 옆 NFC 마크에\n휴대폰을 가까이 대주세요",
-                    style = MaterialTheme.typography.displayLarge,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 12.dp),
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Help,
+                    contentDescription = null,
+                    tint = NfcScanSecondaryText,
+                    modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    "태그가 인식되면 작품 상세와 AI 해설이 열리고, 관람 기록에 자동으로 저장됩니다.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = IumTextSecondary,
+                    text = "태깅이 잘 안 되시나요?",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NfcScanSecondaryText,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 16.dp),
                 )
-                IumPrimaryButton(
-                    text = "태깅 완료 데모 보기",
-                    onClick = {},
-                    modifier = Modifier.padding(top = 24.dp),
-                )
-                Row(
-                    modifier = Modifier.padding(top = 32.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Help, null, tint = IumTextSecondary, modifier = Modifier.size(18.dp))
-                    Text(
-                        "태그가 잘 인식되지 않나요?",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = IumTextSecondary,
-                    )
-                }
             }
+        }
+    }
+}
+
+@Composable
+private fun NfcScanGraphic() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(188.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(184.dp)
+                .border(1.dp, NfcScanRing.copy(alpha = 0.42f), CircleShape),
+        )
+        Box(
+            modifier = Modifier
+                .size(134.dp)
+                .border(1.dp, NfcScanRing.copy(alpha = 0.82f), CircleShape),
+        )
+        Box(
+            modifier = Modifier
+                .size(88.dp)
+                .clip(CircleShape)
+                .background(NfcScanIconBackground)
+                .border(1.dp, NfcScanRing, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Default.Nfc,
+                contentDescription = "NFC 태그",
+                tint = IumBrand,
+                modifier = Modifier.size(46.dp),
+            )
         }
     }
 }
