@@ -1,6 +1,7 @@
 package com.ium.app.ui.screens
 
 import android.media.MediaPlayer
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,7 +28,6 @@ import androidx.compose.material.icons.automirrored.filled.Subject
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -101,6 +102,8 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
     var durationMs by remember(docentText) {
         mutableStateOf((docentText.length * 115L).coerceIn(20_000L, 180_000L).toInt())
     }
+    val playerTranscriptSegments = remember(transcriptText) { transcriptSegments(transcriptText) }
+    val playerTranscriptIndex = activeTranscriptIndex(playerTranscriptSegments, progress)
 
     fun playFromStart() {
         val audio = player ?: return
@@ -173,6 +176,15 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
             artwork = artwork,
             transcript = transcriptText,
             progress = progress,
+            onSeekToSegment = { segment ->
+                val audio = player ?: return@DocentTranscriptScreen
+                if (!audioReady) return@DocentTranscriptScreen
+                val position = segmentSeekPosition(durationMs, segment)
+                audio.seekTo(position)
+                progress = (position.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+                audio.start()
+                playing = true
+            },
             onClose = { showTranscript = false },
         )
         return
@@ -202,18 +214,34 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
             )
             Spacer(Modifier.height(18.dp))
             Text(
-                artworkDisplayTitle(artwork),
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = 34.sp, lineHeight = 42.sp),
+                artwork.title,
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 28.sp, lineHeight = 34.sp),
                 color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
+            artworkEnglishTitle(artwork)?.let { englishTitle ->
+                Text(
+                    "($englishTitle)",
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                )
+            }
             Text(
                 artworkMetaLine(artwork, audioSourceLabel),
                 style = MaterialTheme.typography.labelMedium,
                 color = IumOak,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp),
+                    .padding(top = 8.dp, bottom = 12.dp),
             )
             audioError?.let { message ->
                 Text(
@@ -225,7 +253,41 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
                         .padding(top = 14.dp),
                 )
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(playerTranscriptSegments.size) { index ->
+                    val segment = playerTranscriptSegments[index]
+                    val isActive = index == playerTranscriptIndex
+                    Text(
+                        segment.text,
+                        color = if (isActive) IumBrandSoft.copy(alpha = 0.9f) else IumBrandSoft.copy(alpha = 0.42f),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                val audio = player ?: return@clickable
+                                if (!audioReady) return@clickable
+                                val position = segmentSeekPosition(durationMs, segment)
+                                audio.seekTo(position)
+                                progress = (position.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                audio.start()
+                                playing = true
+                            }
+                            .padding(vertical = 2.dp),
+                    )
+                }
+            }
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier
@@ -259,7 +321,15 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
                 ) {
                     Text("1.0x", color = IumOak, style = MaterialTheme.typography.labelMedium)
                 }
-                IconButton(onClick = { if (audioReady) playFromStart() }) {
+                IconButton(
+                    onClick = {
+                        val audio = player ?: return@IconButton
+                        if (!audioReady) return@IconButton
+                        val nextPosition = (audio.currentPosition - 10_000).coerceAtLeast(0)
+                        audio.seekTo(nextPosition)
+                        progress = (nextPosition.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    },
+                ) {
                     Icon(Icons.Default.Replay10, null, tint = IumOak)
                 }
                 IconButton(
@@ -300,21 +370,7 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
                     Icon(Icons.AutoMirrored.Filled.Subject, null, tint = IumOak)
                 }
             }
-            Row(
-                modifier = Modifier
-                    .padding(top = 18.dp)
-                    .navigationBarsPadding()
-                    .clip(CircleShape)
-                    .background(IumOak)
-                    .clickable { showTranscript = true }
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Subject, null, tint = IumBrandDark, modifier = Modifier.size(18.dp))
-                Text("해설 텍스트 보기", color = IumBrandDark, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                Icon(Icons.Default.KeyboardArrowUp, null, tint = IumBrandDark, modifier = Modifier.size(18.dp))
-            }
+
         }
     }
 }
@@ -349,10 +405,13 @@ private fun DocentTranscriptScreen(
     artwork: com.ium.app.data.ArtworkUi,
     transcript: String,
     progress: Float,
+    onSeekToSegment: (TranscriptSegment) -> Unit,
     onClose: () -> Unit,
 ) {
     val segments = remember(transcript) { transcriptSegments(transcript) }
     val activeIndex = activeTranscriptIndex(segments, progress)
+
+    BackHandler(onBack = onClose)
 
     Column(
         modifier = Modifier
@@ -375,10 +434,10 @@ private fun DocentTranscriptScreen(
                 color = IumOak.copy(alpha = 0.78f),
                 style = MaterialTheme.typography.titleMedium,
                 fontFamily = FontFamily.Serif,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            IconButton(onClick = {}) {
-                Icon(Icons.Default.Share, null, tint = IumOak.copy(alpha = 0.72f), modifier = Modifier.size(19.dp))
-            }
+            Spacer(Modifier.size(48.dp))
         }
         LazyColumn(
             modifier = Modifier
@@ -428,45 +487,31 @@ private fun DocentTranscriptScreen(
                         lineHeight = 27.sp,
                         fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
                     ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onSeekToSegment(segment) }
+                        .padding(vertical = 2.dp),
                 )
             }
             item { Spacer(Modifier.height(14.dp)) }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 20.dp),
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(IumOak)
-                    .clickable { }
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(Icons.Default.Share, null, tint = IumBrandDark, modifier = Modifier.size(16.dp))
-                Text("공유", color = IumBrandDark, style = MaterialTheme.typography.labelMedium)
-            }
-        }
+
     }
+}
+
+private fun artworkEnglishTitle(artwork: com.ium.app.data.ArtworkUi): String? {
+    val english = artwork.titleEn.ifBlank { artwork.englishTitle.orEmpty() }.trim()
+    return english.takeIf { it.isNotBlank() && !it.equals(artwork.title, ignoreCase = true) }
 }
 
 private fun artworkDisplayTitle(artwork: com.ium.app.data.ArtworkUi): String {
-    val english = artwork.titleEn.ifBlank { artwork.englishTitle.orEmpty() }
-    return if (english.isNotBlank() && !english.equals(artwork.title, ignoreCase = true)) {
-        "${artwork.title} ($english)"
-    } else {
-        artwork.title
-    }
+    val english = artworkEnglishTitle(artwork)
+    return if (english != null) "${artwork.title} ($english)" else artwork.title
 }
 
 private fun artworkMetaLine(artwork: com.ium.app.data.ArtworkUi, fallback: String): String {
-    val parts = listOf(artwork.artist.uppercase(), artwork.year, artwork.material.ifBlank { artwork.materialDetail.orEmpty() })
-        .filter { it.isNotBlank() }
-    return parts.ifEmpty { listOf(fallback) }.joinToString("  |  ")
+    return artwork.artist.takeIf { it.isNotBlank() }?.uppercase() ?: fallback
 }
 
 private data class TranscriptSegment(
@@ -502,6 +547,13 @@ private fun transcriptSegments(text: String): List<TranscriptSegment> {
     }
 }
 
+private fun segmentSeekPosition(durationMs: Int, segment: TranscriptSegment): Int {
+    val duration = durationMs.coerceAtLeast(1)
+    val start = (duration * segment.startProgress).toInt()
+    val end = (duration * segment.endProgress).toInt()
+    val insideSegment = (start + 120).coerceAtMost((end - 80).coerceAtLeast(start))
+    return insideSegment.coerceIn(0, duration)
+}
 private fun activeTranscriptIndex(segments: List<TranscriptSegment>, progress: Float): Int {
     if (segments.isEmpty()) return 0
     val current = progress.coerceIn(0f, 1f)
