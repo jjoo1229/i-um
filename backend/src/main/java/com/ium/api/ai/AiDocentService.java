@@ -5,7 +5,9 @@ import com.ium.api.artwork.ArtworkRepository;
 import jakarta.persistence.EntityNotFoundException;
 import java.time.Instant;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,17 +15,21 @@ import org.springframework.transaction.annotation.Transactional;
 public class AiDocentService {
     private final ArtworkRepository artworks;
     private final AiExplanationRepository explanations;
+    private final ApplicationContext applicationContext;
+    private final boolean chatClientEnabled;
     private final ChatClient chatClient;
 
     public AiDocentService(
             ArtworkRepository artworks,
             AiExplanationRepository explanations,
-            ObjectProvider<ChatClient.Builder> chatClientBuilder
+            ApplicationContext applicationContext,
+            @Value("${spring.ai.chat.client.enabled:false}") boolean chatClientEnabled
     ) {
         this.artworks = artworks;
         this.explanations = explanations;
-        ChatClient.Builder builder = chatClientBuilder.getIfAvailable();
-        this.chatClient = builder != null ? builder.build() : null;
+        this.applicationContext = applicationContext;
+        this.chatClientEnabled = chatClientEnabled;
+        this.chatClient = null;
     }
 
     @Transactional
@@ -74,10 +80,22 @@ public class AiDocentService {
     }
 
     private String generate(String prompt) {
-        if (chatClient == null) {
+        ChatClient client = chatClient != null ? chatClient : buildChatClient();
+        if (client == null) {
             return "AI 응답을 생성하려면 GEMINI_API_KEY를 설정하고 Spring AI Gemini 설정을 활성화하세요.";
         }
-        return chatClient.prompt().user(prompt).call().content();
+        return client.prompt().user(prompt).call().content();
+    }
+
+    private ChatClient buildChatClient() {
+        if (!chatClientEnabled) {
+            return null;
+        }
+        try {
+            return applicationContext.getBean(ChatClient.Builder.class).build();
+        } catch (BeansException | IllegalStateException exception) {
+            return null;
+        }
     }
 
     public record ChatResponse(String answer) {

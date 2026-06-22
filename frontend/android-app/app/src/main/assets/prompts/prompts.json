@@ -1,0 +1,21 @@
+[
+  {
+    "id": "base_chat",
+    "version": 1,
+    "description": "General local assistant behavior.",
+    "file": "base_chat.md"
+  },
+  {
+    "id": "rag_answer",
+    "version": 1,
+    "description": "Answer with retrieved local context.",
+    "file": "rag_answer.md"
+  },
+  {
+    "id": "agent_planner",
+    "version": 1,
+    "description": "Plan tool usage for an agent.",
+    "file": "agent_planner.md"
+  }
+]
+
