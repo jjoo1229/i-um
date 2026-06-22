@@ -46,6 +46,9 @@ data class GoodsUi(
     val artworkId: String,
     val reason: String,
     val imageUrl: String,
+    val sourceUrl: String? = null,
+    val category: String? = null,
+    val soldOut: Boolean = false,
 )
 
 data class CartItemUi(val goods: GoodsUi, val quantity: Int)

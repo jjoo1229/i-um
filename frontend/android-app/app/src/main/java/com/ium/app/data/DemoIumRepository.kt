@@ -51,7 +51,7 @@ class DemoIumRepository {
         ),
     )
 
-    val goods = listOf(
+    private val demoGoods = listOf(
         GoodsUi("monet-scarf", "모네 수련 실크 스카프", 128000, "water-lilies", "수련의 물빛 색감", DemoImages.SCARF),
         GoodsUi("water-lilies-poster", "수련 아트 포스터", 32000, "water-lilies", "작품의 수평 구도를 실내 포스터로 재해석", DemoImages.SCARF),
         GoodsUi("cezanne-mug", "세잔 산 머그컵", 28000, "mont-sainte-victoire", "구조적인 색면을 일상 굿즈로 확장", DemoImages.SCARF),
@@ -61,6 +61,10 @@ class DemoIumRepository {
     private val liked = mutableStateListOf("monet-scarf")
     private val nfcTagged = mutableStateListOf("water-lilies")
     private val remoteArtworks = mutableStateListOf<ArtworkUi>()
+    private val remoteGoods = mutableStateListOf<GoodsUi>()
+    val goods: List<GoodsUi>
+        get() = if (remoteGoods.isNotEmpty()) remoteGoods else demoGoods
+
     val viewingRecords = mutableStateListOf(
         ViewingRecordUi("water-lilies", "2024.05.12 14:32", false),
         ViewingRecordUi("mont-sainte-victoire", "2024.05.12 15:10", true),
@@ -76,6 +80,13 @@ class DemoIumRepository {
         remoteArtworks.clear()
         remoteArtworks.addAll(artworks)
     }
+
+    fun replaceRemoteGoods(goods: List<GoodsUi>) {
+        remoteGoods.clear()
+        remoteGoods.addAll(goods)
+    }
+
+    fun hasRemoteGoods(): Boolean = remoteGoods.isNotEmpty()
 
     fun artwork(id: String): ArtworkUi =
         if (remoteArtworks.isNotEmpty()) {

@@ -77,6 +77,11 @@ fun ArtworkListScreen(
         }.onFailure { exception ->
             errorMessage = exception.message ?: "작품 목록을 불러오지 못했습니다."
         }
+        runCatching {
+            withContext(Dispatchers.IO) { apiClient.fetchGoods() }
+        }.onSuccess { remoteGoods ->
+            repository.replaceRemoteGoods(remoteGoods)
+        }
         isLoading = false
     }
 
