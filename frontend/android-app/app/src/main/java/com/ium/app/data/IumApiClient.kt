@@ -7,6 +7,7 @@ import org.json.JSONObject
 
 class IumApiClient(
     private val baseUrls: List<String> = listOf(
+        "http://192.168.33.118:8080",
         "http://10.11.179.98:8080",
         "http://10.0.2.2:8080",
         "http://10.0.3.2:8080",
