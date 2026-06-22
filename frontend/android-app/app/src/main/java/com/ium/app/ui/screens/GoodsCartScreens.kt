@@ -576,7 +576,6 @@ fun GoodsDetailScreen(
     onNavigate: (String) -> Unit,
 ) {
     val goods = repository.goods(goodsId)
-    val artwork = repository.artwork(goods.artworkId)
     val cartCount = repository.cartItems().sumOf { it.quantity }
 
     Column(Modifier.fillMaxSize()) {
@@ -629,46 +628,14 @@ fun GoodsDetailScreen(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        DetailPill("수련 추천", selected = true)
-                        DetailPill("픽업 가능", selected = false)
-                        DetailPill("배송 가능", selected = false)
+                    goods.category?.let { category ->
+                        Text(category, style = MaterialTheme.typography.bodyLarge, color = IumTextTertiary)
                     }
                     Text(goods.name, style = MaterialTheme.typography.displayLarge)
-                    Text(
-                        "${artwork.title}의 물빛 색감과 붓질을 은은한 실크 패턴으로 옮긴 뮤지엄 한정 굿즈입니다.",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
                     Text(formatWon(goods.price), style = MaterialTheme.typography.displayLarge)
                 }
             }
-            item {
-                IumOutlinedCard(modifier = Modifier.padding(horizontal = 24.dp)) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("이 작품에서 추천됐어요", style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AsyncImage(
-                                model = artwork.imageUrl,
-                                contentDescription = artwork.title,
-                                modifier = Modifier
-                                    .size(76.dp)
-                                    .clip(RoundedCornerShape(6.dp)),
-                                contentScale = ContentScale.Crop,
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(artwork.title, style = MaterialTheme.typography.labelLarge, color = IumBrand)
-                                Text("${artwork.artist}, ${artwork.year} · 물빛 색감과 연못 모티프", style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    "작품 상세 보기",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = IumBrand,
-                                    modifier = Modifier.clickable { onNavigate(Screen.Artwork.route(artwork.id)) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            if (false) {
             item {
                 Column(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
@@ -705,6 +672,7 @@ fun GoodsDetailScreen(
                         )
                     }
                 }
+            }
             }
         }
         Surface(color = IumBackground, shadowElevation = 8.dp) {
