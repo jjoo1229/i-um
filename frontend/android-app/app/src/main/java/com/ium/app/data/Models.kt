@@ -26,6 +26,17 @@ data class ArtworkUi(
     val location: String,
     val summary: String,
     val imageUrl: String,
+    val source: String? = null,
+    val externalId: String? = null,
+    val sourceUrl: String? = null,
+    val sizing: String? = null,
+    val englishTitle: String? = null,
+    val hanjaTitle: String? = null,
+    val period: String? = null,
+    val materialDetail: String? = null,
+    val category: String? = null,
+    val excavationPlace: String? = null,
+    val originalMetadata: String? = null,
 )
 
 data class GoodsUi(

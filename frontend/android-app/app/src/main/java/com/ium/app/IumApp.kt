@@ -165,11 +165,15 @@ fun IumApp(initialArtworkId: String?) {
                     }
                     composable(
                         Screen.Chat.route,
-                        arguments = listOf(navArgument("artworkId") { type = NavType.StringType }),
+                        arguments = listOf(
+                            navArgument("artworkId") { type = NavType.StringType },
+                            navArgument("mode") { type = NavType.StringType },
+                        ),
                     ) { entry ->
                         AiChatScreen(
                             repository,
                             entry.arguments?.getString("artworkId").orEmpty(),
+                            entry.arguments?.getString("mode").orEmpty(),
                             onBack = { navController.popBackStack() },
                         )
                     }

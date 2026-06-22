@@ -24,8 +24,9 @@ sealed class Screen(val route: String, val tabLabel: String? = null) {
     data object Audio : Screen("audio/{artworkId}") {
         fun route(artworkId: String) = "audio/$artworkId"
     }
-    data object Chat : Screen("chat/{artworkId}") {
+    data object Chat : Screen("chat/{artworkId}/{mode}") {
         fun route(artworkId: String) = "chat/$artworkId"
+        fun route(artworkId: String, mode: String) = "chat/$artworkId/$mode"
     }
 
     companion object {

@@ -98,22 +98,47 @@ class DemoIumRepository {
         }
     }
 
-    fun explanation(artworkId: String, mode: ExplanationMode): String = when (mode) {
-        ExplanationMode.EASY ->
-            "모네는 수련 연작에서 하늘과 지평선을 거의 지우고, 물 위에 비친 빛과 색의 움직임에 집중했습니다. 이 작품은 풍경을 그대로 묘사하기보다, 관람자가 연못 앞에 서 있는 듯한 감각을 느끼게 합니다."
-        ExplanationMode.EXPERT ->
-            "후기 인상주의 맥락에서 보면, 모네는 공간의 깊이보다 색채의 동시 대비와 수면 반사의 시간성을 탐구합니다. 수평적 구도는 시선을 화면 안쪽으로 유도합니다."
-        ExplanationMode.KIDS ->
-            "연못 위에 연꽃과 물이 반짝이는 그림이에요. 하늘은 거의 안 보이고, 물에 비친 빛과 색이 더 크게 보여요."
-        ExplanationMode.FOREIGN ->
-            "Monet minimized sky and horizon, focusing on reflections and chromatic vibration on the water surface."
+    fun explanation(artworkId: String, mode: ExplanationMode): String {
+        val artwork = artwork(artworkId)
+        return when (mode) {
+            ExplanationMode.EASY ->
+                "${artwork.title}은 ${artwork.location} 소장 작품입니다. ${artwork.summary}"
+            ExplanationMode.EXPERT ->
+                "${artwork.title}의 규격과 재료는 ${artwork.material}입니다. 제작자/작가는 ${artwork.artist}로 기록되어 있으며, 원문 메타데이터를 바탕으로 재질과 용도, 시대적 맥락을 함께 살펴볼 수 있습니다."
+            ExplanationMode.KIDS ->
+                "${artwork.title}을 볼 때는 모양, 크기, 무엇에 쓰였을지부터 천천히 살펴보면 좋아요. ${artwork.summary}"
+            ExplanationMode.FOREIGN ->
+                "${artwork.title} is held by ${artwork.location}. ${artwork.summary}"
+        }
     }
 
-    fun suggestedQuestions(artworkId: String): List<String> = listOf(
-        "왜 하늘이 보이지 않나요?",
-        "인상주의와 어떤 관련이 있나요?",
-        "이 작품의 색감이 특별한 이유는 무엇인가요?",
-    )
+    fun suggestedQuestions(artworkId: String): List<String> {
+        val artwork = artwork(artworkId)
+        val metadata = artwork.originalMetadata.orEmpty()
+        val questions = buildList {
+            add("${artwork.title}은 어떤 용도로 쓰였나요?")
+            if (artwork.material != "재료 미상") {
+                add("규격이나 재질에서 눈여겨볼 점은 무엇인가요?")
+            }
+            if (artwork.artist != "작가 미상") {
+                add("${artwork.artist}의 다른 작품과 비교하면 어떤 특징이 있나요?")
+            }
+            if (metadata.contains("국적/시대") || metadata.contains("시대")) {
+                add("이 유물의 시대적 배경은 무엇인가요?")
+            }
+            if (metadata.contains("재질")) {
+                add("이 유물의 재질은 감상할 때 어떤 의미가 있나요?")
+            }
+            if (metadata.contains("용도")) {
+                add("이 유물은 실제로 어떻게 사용되었나요?")
+            }
+            if (metadata.contains("전시여부:Y") || metadata.contains("전시명칭:")) {
+                add("현재 전시 맥락에서 이 작품을 어떻게 보면 좋을까요?")
+            }
+            add("${artwork.title}에서 가장 먼저 봐야 할 감상 포인트는 무엇인가요?")
+        }
+        return questions.distinct().take(3)
+    }
 
     fun answer(artworkId: String, question: String): String =
         "작품의 맥락을 기준으로 답변하면, 모네는 풍경을 설명하기보다 빛이 눈에 닿는 순간을 붙잡으려 했습니다. '$question'에 대한 해설은 전시 도슨트 데이터를 기반으로 제공됩니다."

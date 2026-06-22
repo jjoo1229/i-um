@@ -3,6 +3,7 @@ package com.ium.app.data
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONArray
+import org.json.JSONObject
 
 class IumApiClient(
     private val baseUrls: List<String> = listOf(
@@ -48,24 +49,45 @@ class IumApiClient(
     private fun parseArtworks(body: String): List<ArtworkUi> {
         val array = JSONArray(body)
         val jsonItems = List(array.length()) { index -> array.getJSONObject(index) }
-        val importedItems = jsonItems.filter { it.optString("source").isNotBlank() }
+        val importedItems = jsonItems.filter { it.optNullableString("source") != null }
         val items = importedItems.ifEmpty { jsonItems }
 
         return items.map { item ->
             val artist = item.optJSONObject("artist")
             ArtworkUi(
-                id = item.optString("id"),
-                title = item.optString("title", "제목 없음"),
-                titleEn = item.optString("externalId").takeIf { it.isNotBlank() } ?: item.optString("title", ""),
-                artist = artist?.optString("name").takeUnless { it.isNullOrBlank() } ?: "작가 미상",
-                year = item.optString("yearLabel").ifBlank { "연도 미상" },
-                material = item.optString("material").ifBlank {
-                    item.optString("sizing").ifBlank { "재료 미상" }
-                },
-                location = item.optJSONObject("exhibition")?.optString("venue").takeUnless { it.isNullOrBlank() } ?: "전시 위치 미정",
-                summary = item.optString("summary").ifBlank { "작품 설명이 준비 중입니다." },
-                imageUrl = item.optString("imageUrl"),
+                id = item.optNullableString("id").orEmpty(),
+                title = item.optNullableString("title") ?: "제목 없음",
+                titleEn = item.optNullableString("englishTitle")
+                    ?: item.optNullableString("title")
+                    ?: "",
+                artist = artist?.optNullableString("name") ?: "작가 미상",
+                year = item.optNullableString("yearLabel") ?: "연도 미상",
+                material = item.optNullableString("material")
+                    ?: item.optNullableString("sizing")
+                    ?: "재료 미상",
+                location = item.optJSONObject("exhibition")?.optNullableString("venue") ?: "전시 위치 미정",
+                summary = item.optNullableString("summary") ?: "작품 설명이 준비 중입니다.",
+                imageUrl = item.optNullableString("imageUrl").orEmpty(),
+                source = item.optNullableString("source"),
+                externalId = item.optNullableString("externalId"),
+                sourceUrl = item.optNullableString("sourceUrl"),
+                sizing = item.optNullableString("sizing"),
+                englishTitle = item.optNullableString("englishTitle"),
+                hanjaTitle = item.optNullableString("hanjaTitle"),
+                period = item.optNullableString("period"),
+                materialDetail = item.optNullableString("materialDetail"),
+                category = item.optNullableString("category"),
+                excavationPlace = item.optNullableString("excavationPlace"),
+                originalMetadata = item.optNullableString("originalMetadata"),
             )
         }
+    }
+
+    private fun JSONObject.optNullableString(name: String): String? {
+        if (!has(name) || isNull(name)) {
+            return null
+        }
+        val value = optString(name).trim()
+        return value.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
     }
 }

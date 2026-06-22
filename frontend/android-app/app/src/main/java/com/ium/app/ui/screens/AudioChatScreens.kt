@@ -2,6 +2,7 @@ package com.ium.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,23 +37,34 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.ium.app.ai.docent.LocalDocentAi
 import com.ium.app.data.ChatMessageUi
 import com.ium.app.data.DemoIumRepository
+import com.ium.app.data.ExplanationMode
+import com.ium.app.theme.IumBackground
+import com.ium.app.theme.IumBorderSubtle
+import com.ium.app.theme.IumBrand
 import com.ium.app.theme.IumBrandDark
 import com.ium.app.theme.IumBrandSoft
 import com.ium.app.theme.IumOak
+import com.ium.app.theme.IumSurfaceMuted
 import com.ium.app.theme.IumTextSecondary
+import com.ium.app.theme.IumTextTertiary
 import com.ium.app.ui.components.IumDetailTopBar
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
+import kotlinx.coroutines.launch
+import java.util.UUID
 
 @Composable
 fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: () -> Unit) {
@@ -137,15 +150,82 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
 }
 
 @Composable
-fun AiChatScreen(repository: DemoIumRepository, artworkId: String, onBack: () -> Unit) {
+fun AiChatScreen(repository: DemoIumRepository, artworkId: String, modeName: String, onBack: () -> Unit) {
     val artwork = remember(artworkId) { repository.artwork(artworkId) }
-    val messages = remember {
+    val mode = remember(modeName) {
+        ExplanationMode.entries.firstOrNull { it.name == modeName } ?: ExplanationMode.EASY
+    }
+    val context = LocalContext.current
+    val localDocentAi = remember { LocalDocentAi(context) }
+    val coroutineScope = rememberCoroutineScope()
+    val chatItems = remember {
         mutableStateListOf(
-            ChatMessageUi("assistant", "안녕하세요. '${artwork.title}'에 대해 궁금한 점을 물어보세요."),
+            ChatItem.Message(ChatMessageUi("assistant", "안녕하세요. '${artwork.title}'에 대해 ${mode.label} 스타일로 답변해 드릴게요.")),
+            ChatItem.Suggestions(
+                questions = conversationSuggestions(
+                    baseQuestions = repository.suggestedQuestions(artworkId),
+                    askedQuestions = emptySet(),
+                    lastUserQuestion = null,
+                ),
+            ),
         )
     }
     var input by remember { mutableStateOf("") }
+    var isGenerating by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    fun messageHistory(): List<ChatMessageUi> =
+        chatItems.filterIsInstance<ChatItem.Message>().map { it.message }
+
+    fun askedQuestions(): Set<String> =
+        messageHistory().filter { it.role == "user" }.map { it.text }.toSet()
+
+    fun ask(question: String) {
+        val trimmed = question.trim()
+        if (trimmed.isBlank() || isGenerating) return
+
+        val history = messageHistory()
+        chatItems.add(ChatItem.Message(ChatMessageUi("user", trimmed)))
+        isGenerating = true
+
+        coroutineScope.launch {
+            runCatching {
+                localDocentAi.answer(
+                    artwork = artwork,
+                    question = trimmed,
+                    history = history,
+                    mode = mode,
+                )
+            }.onSuccess { answer ->
+                chatItems.add(ChatItem.Message(ChatMessageUi("assistant", answer)))
+                val nextSuggestions = conversationSuggestions(
+                    baseQuestions = repository.suggestedQuestions(artworkId),
+                    askedQuestions = askedQuestions(),
+                    lastUserQuestion = trimmed,
+                )
+                if (nextSuggestions.isNotEmpty()) {
+                    chatItems.add(ChatItem.Suggestions(questions = nextSuggestions))
+                }
+            }.onFailure { throwable ->
+                val diagnostic = localDocentAi.modelStatus()
+                chatItems.add(
+                    ChatItem.Message(
+                        ChatMessageUi(
+                            "assistant",
+                            """
+                        로컬 AI 엔진을 초기화하지 못했습니다.
+                        ${throwable.message ?: "모델 파일과 기기 상태를 확인해 주세요."}
+
+                        모델 상태:
+                        $diagnostic
+                        """.trimIndent(),
+                        ),
+                    ),
+                )
+            }
+            isGenerating = false
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         IumDetailTopBar(title = "AI Q&A", onBack = onBack)
@@ -156,24 +236,38 @@ fun AiChatScreen(repository: DemoIumRepository, artworkId: String, onBack: () ->
             state = listState,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(messages) { msg ->
-                val align = if (msg.role == "user") Alignment.CenterEnd else Alignment.CenterStart
-                Box(Modifier.fillMaxWidth(), contentAlignment = align) {
-                    IumOutlinedCard {
-                        Text(msg.text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+            items(chatItems, key = { it.id }) { item ->
+                when (item) {
+                    is ChatItem.Message -> {
+                        val msg = item.message
+                        val align = if (msg.role == "user") Alignment.CenterEnd else Alignment.CenterStart
+                        Box(Modifier.fillMaxWidth(), contentAlignment = align) {
+                            IumOutlinedCard {
+                                Text(msg.text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                    is ChatItem.Suggestions -> {
+                        SuggestionQuestionGroup(
+                            item = item,
+                            onSelected = { selectedQuestion ->
+                                val index = chatItems.indexOfFirst { it.id == item.id }
+                                if (index >= 0 && item.selectedQuestion == null) {
+                                    chatItems[index] = item.copy(selectedQuestion = selectedQuestion)
+                                    ask(selectedQuestion)
+                                }
+                            },
+                        )
                     }
                 }
             }
         }
-        repository.suggestedQuestions(artworkId).take(2).forEach { q ->
-            IumPrimaryButton(
-                text = q,
-                onClick = {
-                    messages.add(ChatMessageUi("user", q))
-                    messages.add(ChatMessageUi("assistant", repository.answer(artworkId, q)))
-                },
+        if (isGenerating) {
+            Text(
+                "기기에서 AI 답변을 생성하는 중입니다.",
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-                filled = false,
+                style = MaterialTheme.typography.labelSmall,
+                color = IumTextSecondary,
             )
         }
         Row(
@@ -191,17 +285,109 @@ fun AiChatScreen(repository: DemoIumRepository, artworkId: String, onBack: () ->
             IumPrimaryButton(
                 text = "전송",
                 onClick = {
-                    if (input.isNotBlank()) {
-                        messages.add(ChatMessageUi("user", input))
-                        messages.add(ChatMessageUi("assistant", repository.answer(artworkId, input)))
-                        input = ""
-                    }
+                    ask(input)
+                    input = ""
                 },
                 modifier = Modifier.fillMaxWidth(0.28f),
+                enabled = !isGenerating,
             )
         }
     }
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    LaunchedEffect(chatItems.size) {
+        if (chatItems.isNotEmpty()) listState.animateScrollToItem(chatItems.lastIndex)
     }
+}
+
+@Composable
+private fun SuggestionQuestionGroup(
+    item: ChatItem.Suggestions,
+    onSelected: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item.questions.forEach { question ->
+            val selected = item.selectedQuestion == question
+            val inactive = item.selectedQuestion != null && !selected
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.82f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        when {
+                            selected -> IumBrand
+                            inactive -> IumSurfaceMuted
+                            else -> IumBackground
+                        },
+                    )
+                    .border(
+                        1.dp,
+                        if (inactive) IumBorderSubtle.copy(alpha = 0.55f) else IumBorderSubtle,
+                        RoundedCornerShape(8.dp),
+                    )
+                    .then(if (item.selectedQuestion == null) Modifier.clickable { onSelected(question) } else Modifier)
+                    .padding(16.dp),
+            ) {
+                Text(
+                    question,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = when {
+                        selected -> Color.White
+                        inactive -> IumTextTertiary
+                        else -> IumBrand
+                    },
+                )
+            }
+        }
+    }
+}
+
+private sealed class ChatItem(open val id: String) {
+    data class Message(
+        val message: ChatMessageUi,
+        override val id: String = UUID.randomUUID().toString(),
+    ) : ChatItem(id)
+
+    data class Suggestions(
+        val questions: List<String>,
+        val selectedQuestion: String? = null,
+        override val id: String = UUID.randomUUID().toString(),
+    ) : ChatItem(id)
+}
+
+private fun conversationSuggestions(
+    baseQuestions: List<String>,
+    askedQuestions: Set<String>,
+    lastUserQuestion: String?,
+): List<String> {
+    val followUps = when {
+        lastUserQuestion == null -> emptyList()
+        lastUserQuestion.contains("용도") || lastUserQuestion.contains("사용") -> listOf(
+            "그 용도를 보여주는 형태적 특징은 무엇인가요?",
+            "비슷한 용도의 다른 유물과는 어떤 차이가 있나요?",
+        )
+        lastUserQuestion.contains("재질") || lastUserQuestion.contains("규격") -> listOf(
+            "이 재질을 사용한 이유는 무엇인가요?",
+            "크기나 형태가 감상에 어떤 영향을 주나요?",
+        )
+        lastUserQuestion.contains("시대") || lastUserQuestion.contains("배경") -> listOf(
+            "그 시대 사람들은 이 유물을 어떻게 바라봤을까요?",
+            "이 유물이 당시 문화에서 갖는 의미는 무엇인가요?",
+        )
+        lastUserQuestion.contains("감상") || lastUserQuestion.contains("포인트") -> listOf(
+            "처음 보는 사람에게 가장 쉽게 설명할 포인트는 무엇인가요?",
+            "사진에서 놓치기 쉬운 부분은 무엇인가요?",
+        )
+        else -> listOf(
+            "조금 더 쉽게 설명하면 어떻게 말할 수 있나요?",
+            "전문가라면 이 작품에서 무엇을 먼저 볼까요?",
+        )
+    }
+
+    return (followUps + baseQuestions)
+        .distinct()
+        .filterNot { it in askedQuestions }
+        .take(3)
 }

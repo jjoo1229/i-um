@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -42,6 +43,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.ium.app.data.ArtworkUi
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.data.ExplanationMode
 import com.ium.app.data.GoodsUi
@@ -70,6 +72,7 @@ fun ArtworkDetailScreen(
 
     var tabIndex by remember { mutableIntStateOf(0) }
     val modes = ExplanationMode.entries
+    val metadataRows = remember(artwork) { artwork.metadataRows() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -98,9 +101,7 @@ fun ArtworkDetailScreen(
                             contentDescription = artwork.title,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(380.dp)
-                                .padding(14.dp)
-                                .clip(RoundedCornerShape(6.dp)),
+                                .height(380.dp),
                             contentScale = ContentScale.Crop,
                         )
                         IconButton(
@@ -125,18 +126,18 @@ fun ArtworkDetailScreen(
             ) {
                 Text(artwork.artist.uppercase(), style = MaterialTheme.typography.labelSmall)
                 Text(artwork.title, style = MaterialTheme.typography.displayLarge)
-                Text(artwork.titleEn, style = MaterialTheme.typography.bodyLarge, color = IumTextSecondary)
+                Text(artwork.subtitleTitle(), style = MaterialTheme.typography.bodyLarge, color = IumTextSecondary)
                 Column(Modifier.fillMaxWidth()) {
                     HorizontalDivider(color = IumBorderSubtle)
-                    Row(
+                    Column(
                         Modifier
                             .fillMaxWidth()
                             .padding(vertical = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        MetaCell("제작 연도", artwork.year)
-                        MetaCell("재료", artwork.material)
-                        MetaCell("전시 위치", artwork.location)
+                        metadataRows.forEach { row ->
+                            MetaCell(row.label, row.value)
+                        }
                     }
                     HorizontalDivider(color = IumBorderSubtle)
                 }
@@ -164,7 +165,7 @@ fun ArtworkDetailScreen(
                     }
                 }
                 Text(
-                    artwork.summary + " 이 작품은 풍경을 그대로 설명하기보다, 관람자가 연못 앞에 서 있는 듯한 감각을 느끼게 합니다.",
+                    artwork.summary,
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(top = 8.dp),
                 )
@@ -194,7 +195,7 @@ fun ArtworkDetailScreen(
                 IumOutlinedCard(modifier = Modifier.padding(top = 12.dp)) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text(
-                            "하늘과 지평선을 지우고, 물 위의 빛만 남긴 작품입니다.",
+                            artwork.summary.toGuideLead(),
                             style = MaterialTheme.typography.titleLarge.copy(color = IumBrand),
                         )
                         Text(
@@ -216,7 +217,7 @@ fun ArtworkDetailScreen(
                         }
                         IumPrimaryButton(
                             text = "질문하기",
-                            onClick = { onNavigate(Screen.Chat.route(artwork.id)) },
+                            onClick = { onNavigate(Screen.Chat.route(artwork.id, modes[tabIndex].name)) },
                         )
                     }
                 }
@@ -241,11 +242,67 @@ fun ArtworkDetailScreen(
 
 @Composable
 private fun MetaCell(label: String, value: String) {
-    Column {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = IumTextTertiary)
-        Text(value, style = MaterialTheme.typography.labelLarge, color = IumTextPrimary, fontWeight = FontWeight.SemiBold)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            label,
+            modifier = Modifier.width(72.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = IumTextTertiary,
+        )
+        Text(
+            value,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelLarge,
+            color = IumTextPrimary,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
+
+private fun String.toGuideLead(): String {
+    val normalized = trim()
+    if (normalized.isBlank()) {
+        return "작품의 특징과 감상 포인트를 AI 해설로 살펴보세요."
+    }
+    val firstSentenceEnd = normalized.indexOfAny(charArrayOf('.', '。', '!', '?'))
+    return if (firstSentenceEnd in 12..80) {
+        normalized.take(firstSentenceEnd + 1)
+    } else {
+        normalized.take(80).trimEnd() + if (normalized.length > 80) "..." else ""
+    }
+}
+
+private fun ArtworkUi.metadataRows(): List<MetadataRow> {
+    if (source.isNullOrBlank()) {
+        return listOf(
+            MetadataRow("제작 연도", year),
+            MetadataRow("재료", material),
+            MetadataRow("전시 위치", location),
+        )
+    }
+
+    return buildList {
+        englishTitle?.let { add(MetadataRow("영문명", it)) }
+        period?.let { add(MetadataRow("국적/시대", it)) }
+        materialDetail?.let { add(MetadataRow("재질", it)) }
+        category?.let { add(MetadataRow("분류", it)) }
+        excavationPlace?.let { add(MetadataRow("출토지", it)) }
+        sizing?.let { add(MetadataRow("크기", it)) }
+    }.ifEmpty {
+        listOf(
+            MetadataRow("소장 기관", location),
+            MetadataRow("크기", sizing ?: material),
+        )
+    }
+}
+
+private fun ArtworkUi.subtitleTitle(): String = hanjaTitle ?: titleEn
+
+private data class MetadataRow(val label: String, val value: String)
 
 @Composable
 private fun GoodsRow(goods: GoodsUi, repository: DemoIumRepository, onNavigate: (String) -> Unit) {

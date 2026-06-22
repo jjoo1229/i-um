@@ -214,24 +214,34 @@ fun IumPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     filled: Boolean = true,
+    enabled: Boolean = true,
 ) {
     val shape = RoundedCornerShape(8.dp)
+    val backgroundColor = when {
+        !enabled -> IumBorderSubtle
+        filled -> IumBrand
+        else -> Color.Transparent
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
             .clip(shape)
-            .background(if (filled) IumBrand else Color.Transparent)
+            .background(backgroundColor)
             .then(
                 if (!filled) Modifier.border(1.dp, IumBorderSubtle, shape) else Modifier,
             )
-            .clickable(onClick = onClick),
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text,
             style = MaterialTheme.typography.labelLarge,
-            color = if (filled) IumBackground else IumBrand,
+            color = when {
+                !enabled -> IumTextTertiary
+                filled -> IumBackground
+                else -> IumBrand
+            },
         )
     }
 }
