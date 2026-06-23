@@ -1,4 +1,4 @@
-package com.ium.app
+﻿package com.ium.app
 
 import android.content.Intent
 import android.net.Uri
@@ -125,7 +125,6 @@ fun IumApp(nfcArtworkId: String?) {
         currentRoute?.startsWith("artwork/") == true
 
     fun openNfcArtwork(artworkId: String) {
-        repository.tagArtwork(artworkId)
         navController.navigate(Screen.Artwork.route(artworkId)) {
             launchSingleTop = true
             popUpTo(Screen.Splash.route) { inclusive = true }
@@ -139,7 +138,6 @@ fun IumApp(nfcArtworkId: String?) {
     }
 
     val onNfcArtworkTag: (String) -> Unit = { artworkId ->
-        repository.tagArtwork(artworkId)
         navController.navigate(Screen.Artwork.route(artworkId)) {
             launchSingleTop = true
             popUpTo(Screen.Home.route) { saveState = true }
@@ -220,7 +218,7 @@ fun IumApp(nfcArtworkId: String?) {
                         arguments = listOf(navArgument("artworkId") { type = NavType.StringType }),
                     ) { entry ->
                         val id = entry.arguments?.getString("artworkId").orEmpty()
-                        val fromNfc = nfcArtworkId == id || repository.isNfcTagged(id)
+                        val fromNfc = nfcArtworkId == id
                         ArtworkDetailScreen(
                             repository,
                             id,
@@ -323,3 +321,4 @@ fun IumApp(nfcArtworkId: String?) {
         }
     }
 }
+

@@ -68,7 +68,9 @@ class DemoIumRepository {
     private val accountCart = mutableStateMapOf<String, Int>()
     private val guestLiked = mutableStateListOf<String>()
     private val accountLiked = mutableStateListOf<String>()
-    private val nfcTagged = mutableStateListOf("water-lilies")
+    private val guestNotes = mutableStateMapOf<String, String>()
+    private val accountNotes = mutableStateMapOf<String, String>()
+    private val nfcTagged = mutableStateListOf<String>()
     private val remoteArtworks = mutableStateListOf<ArtworkUi>()
     private val remoteExhibitions = mutableStateListOf<ExhibitionUi>()
     private val remoteGoods = mutableStateListOf<GoodsUi>()
@@ -76,10 +78,7 @@ class DemoIumRepository {
     val goods: List<GoodsUi>
         get() = remoteGoods
 
-    private val guestViewingRecords = mutableStateListOf(
-        ViewingRecordUi("water-lilies", "2024.05.12 14:32", false),
-        ViewingRecordUi("mont-sainte-victoire", "2024.05.12 15:10", true),
-    )
+    private val guestViewingRecords = mutableStateListOf<ViewingRecordUi>()
     private val accountViewingRecords = mutableStateListOf<ViewingRecordUi>()
 
     val viewingRecords: List<ViewingRecordUi>
@@ -155,10 +154,40 @@ class DemoIumRepository {
 
     fun isNfcTagged(artworkId: String): Boolean = artworkId in nfcTagged
 
+    fun noteForArtwork(artworkId: String): String = activeNotes()[artworkId].orEmpty()
+
+    fun saveArtworkNote(artworkId: String, note: String) {
+        val trimmed = note.trim()
+        val notes = activeNotes()
+        if (trimmed.isBlank()) {
+            notes.remove(artworkId)
+        } else {
+            notes[artworkId] = trimmed
+        }
+        upsertViewingRecordNote(artworkId, trimmed.isNotBlank())
+    }
+
     fun tagArtwork(artworkId: String) {
         if (artworkId !in nfcTagged) nfcTagged.add(artworkId)
         if (viewingRecords.none { it.artworkId == artworkId }) {
             activeViewingRecords().add(0, ViewingRecordUi(artworkId, "방금 전", false))
+        }
+    }
+
+    fun untagArtwork(artworkId: String) {
+        nfcTagged.remove(artworkId)
+        if (noteForArtwork(artworkId).isBlank()) {
+            activeViewingRecords().removeAll { it.artworkId == artworkId }
+        }
+    }
+
+    fun toggleArtworkBookmark(artworkId: String): Boolean {
+        return if (isNfcTagged(artworkId)) {
+            untagArtwork(artworkId)
+            false
+        } else {
+            tagArtwork(artworkId)
+            true
         }
     }
 
@@ -262,7 +291,20 @@ class DemoIumRepository {
 
     private fun activeLiked() = if (isLoggedIn) accountLiked else guestLiked
 
+    private fun activeNotes() = if (isLoggedIn) accountNotes else guestNotes
+
     private fun activeViewingRecords() = if (isLoggedIn) accountViewingRecords else guestViewingRecords
+
+    private fun upsertViewingRecordNote(artworkId: String, hasNote: Boolean) {
+        val records = activeViewingRecords()
+        val index = records.indexOfFirst { it.artworkId == artworkId }
+        if (index == -1) {
+            records.add(0, ViewingRecordUi(artworkId, "방금 전", hasNote))
+        } else {
+            val existing = records[index]
+            records[index] = existing.copy(hasNote = hasNote)
+        }
+    }
 
     private fun mergeGuestDataIntoAccount() {
         guestCart.forEach { (goodsId, quantity) ->
@@ -274,6 +316,11 @@ class DemoIumRepository {
             if (goodsId !in accountLiked) accountLiked.add(goodsId)
         }
         guestLiked.clear()
+
+        guestNotes.forEach { (artworkId, note) ->
+            accountNotes[artworkId] = note
+        }
+        guestNotes.clear()
 
         guestViewingRecords.forEach { guestRecord ->
             val index = accountViewingRecords.indexOfFirst { it.artworkId == guestRecord.artworkId }
@@ -287,6 +334,9 @@ class DemoIumRepository {
         guestViewingRecords.clear()
     }
 }
+
+
+
 
 
 

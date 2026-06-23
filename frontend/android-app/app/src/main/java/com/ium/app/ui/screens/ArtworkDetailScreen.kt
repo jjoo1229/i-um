@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Favorite
@@ -77,7 +78,7 @@ fun ArtworkDetailScreen(
     val artwork = remember(artworkId) { repository.artwork(artworkId) }
     val apiClient = remember { IumApiClient() }
     var relatedGoods by remember(artwork.id) { mutableStateOf(repository.goodsForArtwork(artwork.id)) }
-    if (fromNfc) repository.tagArtwork(artworkId)
+    var isBookmarked by remember(artwork.id) { mutableStateOf(repository.isNfcTagged(artwork.id)) }
 
     LaunchedEffect(artwork.id) {
         relatedGoods = repository.goodsForArtwork(artwork.id)
@@ -106,8 +107,16 @@ fun ArtworkDetailScreen(
                     IconButton(onClick = { onNavigate(Screen.ArtworkNote.route(artwork.id)) }) {
                         Icon(Icons.Default.EditNote, contentDescription = "감상 메모", tint = IumBrand)
                     }
-                    IconButton(onClick = { repository.tagArtwork(artwork.id) }) {
-                        Icon(Icons.Default.BookmarkBorder, contentDescription = "저장", tint = IumBrand)
+                    IconButton(
+                        onClick = {
+                            isBookmarked = repository.toggleArtworkBookmark(artwork.id)
+                        },
+                    ) {
+                        Icon(
+                            if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            contentDescription = if (isBookmarked) "저장 해제" else "저장",
+                            tint = IumBrand,
+                        )
                     }
                 },
             )
@@ -174,8 +183,9 @@ fun ArtworkDetailScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Nfc, null, tint = IumBrand, modifier = Modifier.size(20.dp))
                         Text(
-                            if (repository.isNfcTagged(artwork.id)) "NFC 태깅으로 관람 기록에 저장됨"
-                            else "작품을 관람 기록에 저장할 수 있어요",
+                            if (isBookmarked) "북마크한 작품입니다"
+                            else if (fromNfc) "NFC로 열린 작품입니다"
+                            else "북마크하면 관람 기록에 저장돼요",
                             style = MaterialTheme.typography.labelSmall,
                             color = IumTextSecondary,
                         )
@@ -378,5 +388,8 @@ private fun RelatedGoodsCard(goods: GoodsUi, repository: DemoIumRepository, onNa
         Text("%,d원".format(goods.price), style = MaterialTheme.typography.labelSmall, color = IumBrand)
     }
 }
+
+
+
 
 
