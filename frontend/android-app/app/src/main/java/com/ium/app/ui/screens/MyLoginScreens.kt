@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -32,15 +33,21 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.AddShoppingCart
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,18 +60,18 @@ import coil.compose.AsyncImage
 import com.ium.app.data.DemoImages
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.navigation.Screen
+import com.ium.app.theme.IumBackground
 import com.ium.app.theme.IumBrand
 import com.ium.app.theme.IumBrandDark
 import com.ium.app.theme.IumBrandSoft
 import com.ium.app.theme.IumBorder
 import com.ium.app.theme.IumBorderSubtle
-import com.ium.app.theme.IumKakao
+import com.ium.app.theme.IumError
 import com.ium.app.theme.IumSurface
 import com.ium.app.theme.IumSurfaceMuted
 import com.ium.app.theme.IumTextPrimary
 import com.ium.app.theme.IumTextSecondary
 import com.ium.app.theme.IumTextTertiary
-import com.ium.app.ui.components.IumBrandHeader
 import com.ium.app.ui.components.IumDetailTopBar
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
@@ -72,11 +79,13 @@ import com.ium.app.ui.components.LoginCloseButton
 
 @Composable
 fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
+    val userName = repository.authSession?.user?.displayName?.takeIf { it.isNotBlank() }
+
     Column(Modifier.fillMaxSize()) {
-        IumBrandHeader(
-            onActionClick = {},
-            actionIcon = Icons.Default.Settings,
-            actionLabel = "설정",
+        MyPageHeader(
+            cartCount = repository.cartItems().sumOf { it.quantity },
+            onCart = { onNavigate(Screen.Cart.route) },
+            onSettings = { onNavigate(Screen.Settings.route) },
         )
         LazyColumn(contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
@@ -94,15 +103,25 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
                             }
                             Column {
                                 Text("관람객", style = MaterialTheme.typography.labelSmall)
-                                Text(
-                                    if (repository.isLoggedIn) "이음 회원" else "로그인이 필요해요",
-                                    style = MaterialTheme.typography.displayMedium.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize),
-                                )
-                                Text(
-                                    if (repository.isLoggedIn) "관람 기록과 장바구니가 동기화됩니다."
-                                    else "관람 기록과 장바구니를 저장하려면 로그인해 주세요.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
+                                if (repository.isLoggedIn) {
+                                    Row(verticalAlignment = Alignment.Bottom) {
+                                        Text(
+                                            userName ?: "이음 회원",
+                                            style = MaterialTheme.typography.displayMedium.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("님", style = MaterialTheme.typography.bodyMedium, color = IumTextSecondary)
+                                    }
+                                } else {
+                                    Text(
+                                        "로그인이 필요해요",
+                                        style = MaterialTheme.typography.displayMedium.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize),
+                                    )
+                                    Text(
+                                        "관람 기록과 장바구니를 저장하려면 로그인해 주세요.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
                             }
                         }
                         if (!repository.isLoggedIn) {
@@ -112,46 +131,26 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
                                 modifier = Modifier.padding(top = 16.dp),
                             )
                         }
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 20.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                        ) {
-                            StatCell("${repository.viewingRecords.size}", "관람 작품")
-                            StatCell("0", "감상 메모")
-                            StatCell("${repository.cartItems().size}", "예약 굿즈")
-                            StatCell("${repository.likedGoods().size}", "찜한 굿즈")
-                        }
-                        Text(
-                            "비회원 기록은 이 기기에서만 임시로 보관됩니다.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = IumBrand,
-                            modifier = Modifier
-                                .padding(top = 12.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(IumBrandSoft.copy(alpha = 0.6f))
-                                .padding(12.dp),
+                        StatSummaryRow(
+                            viewingCount = repository.viewingRecords.size,
+                            noteCount = 0,
+                            likedCount = repository.likedGoods().size,
+                            onLikedClick = { onNavigate(Screen.LikedGoods.route) },
+                            modifier = Modifier.padding(top = 20.dp),
                         )
+                        if (!repository.isLoggedIn) {
+                            Text(
+                                "비회원 기록은 이 기기에서만 임시로 보관됩니다.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = IumBrand,
+                                modifier = Modifier
+                                    .padding(top = 12.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(IumBrandSoft.copy(alpha = 0.6f))
+                                    .padding(12.dp),
+                            )
+                        }
                     }
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MyQuickCard(
-                        modifier = Modifier.weight(1f),
-                        title = "장바구니",
-                        subtitle = "저장하려면 로그인",
-                        icon = Icons.Default.ShoppingBag,
-                        onClick = { onNavigate(Screen.Cart.route) },
-                    )
-                    MyQuickCard(
-                        modifier = Modifier.weight(1f),
-                        title = "찜한 굿즈",
-                        subtitle = "계정 저장은 로그인",
-                        icon = Icons.Default.Favorite,
-                        onClick = { onNavigate(Screen.LikedGoods.route) },
-                    )
                 }
             }
             item {
@@ -178,8 +177,81 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
                 }
             }
             item {
-                Text("설정", style = MaterialTheme.typography.displayMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("찜한 굿즈", style = MaterialTheme.typography.displayMedium)
+                    IconButton(onClick = { onNavigate(Screen.LikedGoods.route) }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "찜한 굿즈 더보기",
+                            tint = IumBrand,
+                        )
+                    }
+                }
             }
+            item {
+                LikedGoodsPreview(repository = repository, onNavigate = onNavigate)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MyPageHeader(cartCount: Int, onCart: () -> Unit, onSettings: () -> Unit) {
+    Surface(color = IumBackground.copy(alpha = 0.95f), shadowElevation = 0.dp) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Spacer(Modifier.width(72.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("이음", style = MaterialTheme.typography.displayMedium.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize))
+                    Text("I-um", style = MaterialTheme.typography.labelSmall)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Outlined.Settings, contentDescription = "설정", tint = IumBrand)
+                    }
+                    Box(contentAlignment = Alignment.Center) {
+                        IconButton(onClick = onCart) {
+                            Icon(Icons.Outlined.ShoppingBag, contentDescription = "장바구니", tint = IumBrand)
+                        }
+                        if (cartCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 6.dp, end = 4.dp)
+                                    .clip(CircleShape)
+                                    .background(IumBrand)
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(cartCount.toString(), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(color = IumBorderSubtle.copy(alpha = 0.8f))
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(repository: DemoIumRepository, onBack: () -> Unit) {
+    var showLogoutDialog by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize()) {
+        IumDetailTopBar(title = "설정", onBack = onBack)
+        LazyColumn(contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
                 IumOutlinedCard {
                     Column {
@@ -189,22 +261,75 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
                     }
                 }
             }
+            if (repository.isLoggedIn) {
+                item {
+                    IumOutlinedCard {
+                        SettingsRow(
+                            title = "로그아웃",
+                            showDivider = false,
+                            color = IumError,
+                            onClick = { showLogoutDialog = true },
+                        )
+                    }
+                }
+            }
         }
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("로그아웃", style = MaterialTheme.typography.titleLarge) },
+            text = { Text("로그아웃 하시겠습니까?", style = MaterialTheme.typography.bodyMedium) },
+            dismissButton = {
+                Text(
+                    "취소",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = IumTextSecondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { showLogoutDialog = false }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            },
+            confirmButton = {
+                Text(
+                    "확인",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = IumBrand,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            showLogoutDialog = false
+                            repository.logout()
+                            onBack()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            },
+        )
     }
 }
 
 @Composable
-private fun SettingsRow(title: String, trailing: String? = null, showDivider: Boolean = true) {
+private fun SettingsRow(
+    title: String,
+    trailing: String? = null,
+    showDivider: Boolean = true,
+    color: Color = IumTextPrimary,
+    onClick: (() -> Unit)? = null,
+) {
     Column {
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(52.dp)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(title, style = MaterialTheme.typography.labelLarge)
+            Text(title, style = MaterialTheme.typography.labelLarge, color = color)
             if (trailing != null) {
                 Text(trailing, style = MaterialTheme.typography.bodyMedium, color = IumTextTertiary)
             } else {
@@ -231,6 +356,117 @@ private fun StatCell(value: String, label: String) {
 }
 
 @Composable
+private fun StatSummaryRow(
+    viewingCount: Int,
+    noteCount: Int,
+    likedCount: Int,
+    onLikedClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(74.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .border(1.dp, IumBorderSubtle, RoundedCornerShape(8.dp))
+            .background(Color.White),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatSummaryCell(value = "${viewingCount}건", label = "관람작품", modifier = Modifier.weight(1f))
+        VerticalDivider()
+        StatSummaryCell(value = "${noteCount}건", label = "감상 메모", modifier = Modifier.weight(1f))
+        VerticalDivider()
+        StatSummaryCell(
+            value = "${likedCount}개",
+            label = "찜한 굿즈",
+            modifier = Modifier
+                .weight(1f)
+                .clickable(onClick = onLikedClick),
+        )
+    }
+}
+
+@Composable
+private fun StatSummaryCell(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(horizontal = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalAlignment = Alignment.Start,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = IumTextSecondary)
+        Text(value, style = MaterialTheme.typography.labelLarge, color = IumTextPrimary, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun VerticalDivider() {
+    Box(
+        Modifier
+            .width(1.dp)
+            .height(42.dp)
+            .background(IumBorderSubtle),
+    )
+}
+
+@Composable
+private fun LikedGoodsPreview(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
+    val likedGoods = repository.likedGoods().take(10)
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(end = 2.dp),
+    ) {
+        items(likedGoods) { goods ->
+            Column(
+                modifier = Modifier
+                    .width(112.dp)
+                    .clickable { onNavigate(Screen.GoodsDetail.route(goods.id)) },
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AsyncImage(
+                    model = goods.imageUrl,
+                    contentDescription = goods.name,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(112.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, IumBorderSubtle, RoundedCornerShape(8.dp)),
+                    contentScale = ContentScale.Crop,
+                )
+                Text(goods.name, style = MaterialTheme.typography.labelSmall, color = IumTextPrimary, maxLines = 2)
+            }
+        }
+        item {
+            val moreColor = Color(0xFF3F4246)
+            Column(
+                modifier = Modifier
+                    .width(64.dp)
+                    .height(112.dp)
+                    .clickable { onNavigate(Screen.LikedGoods.route) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .border(0.75.dp, moreColor, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "찜한 굿즈 더보기",
+                        tint = moreColor,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("더보기", style = MaterialTheme.typography.labelSmall, color = moreColor)
+            }
+        }
+    }
+}
+
+@Composable
 private fun MyQuickCard(
     modifier: Modifier = Modifier,
     title: String,
@@ -248,7 +484,13 @@ private fun MyQuickCard(
 }
 
 @Composable
-fun LoginScreen(onClose: () -> Unit, onLogin: () -> Unit, onBrowse: () -> Unit) {
+fun LoginScreen(
+    onClose: () -> Unit,
+    onLogin: () -> Unit,
+    onBrowse: () -> Unit,
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
+) {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
@@ -289,20 +531,27 @@ fun LoginScreen(onClose: () -> Unit, onLogin: () -> Unit, onBrowse: () -> Unit) 
             modifier = Modifier.padding(top = 20.dp),
         )
         Spacer(Modifier.height(16.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(IumKakao)
-                .clickable(onClick = onLogin),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("카카오로 시작하기", style = MaterialTheme.typography.labelLarge, color = Color(0xFF191600))
+        IumPrimaryButton(
+            text = if (isLoading) "Google 로그인 중..." else "Google로 시작하기",
+            onClick = onLogin,
+            modifier = Modifier.padding(top = 12.dp),
+            enabled = !isLoading,
+        )
+        if (errorMessage != null) {
+            Text(
+                errorMessage,
+                style = MaterialTheme.typography.labelSmall,
+                color = IumError,
+                modifier = Modifier.padding(top = 10.dp),
+            )
         }
-        IumPrimaryButton(text = "이메일로 시작하기", onClick = onLogin, modifier = Modifier.padding(top = 12.dp), filled = false)
-        IumPrimaryButton(text = "Google로 시작하기", onClick = onLogin, modifier = Modifier.padding(top = 12.dp), filled = false)
-        IumPrimaryButton(text = "둘러보기 계속하기", onClick = onBrowse, modifier = Modifier.padding(top = 20.dp), filled = false)
+        IumPrimaryButton(
+            text = "둘러보기 계속하기",
+            onClick = onBrowse,
+            modifier = Modifier.padding(top = 20.dp),
+            filled = false,
+            enabled = !isLoading,
+        )
     }
 }
 

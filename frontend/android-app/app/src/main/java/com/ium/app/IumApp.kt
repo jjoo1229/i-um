@@ -2,20 +2,28 @@ package com.ium.app
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.ium.app.auth.GoogleAuthClient
+import com.ium.app.data.AuthApiClient
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.navigation.Screen
 import com.ium.app.theme.IumTheme
@@ -34,8 +42,12 @@ import com.ium.app.ui.screens.LikedGoodsScreen
 import com.ium.app.ui.screens.LoginScreen
 import com.ium.app.ui.screens.MyPageScreen
 import com.ium.app.ui.screens.NfcGuideScreen
+import com.ium.app.ui.screens.SettingsScreen
 import com.ium.app.ui.screens.SplashScreen
 import com.ium.app.ui.screens.ViewingHistoryScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 fun Intent.extractArtworkId(): String? {
     val uri = data ?: return null
@@ -53,7 +65,60 @@ fun Uri.extractArtworkId(): String? {
 fun IumApp(initialArtworkId: String?) {
     val navController = rememberNavController()
     val repository = remember { DemoIumRepository() }
+    val context = LocalContext.current
+    val activity = context as ComponentActivity
+    val googleAuthClient = remember(activity) { GoogleAuthClient(activity) }
+    val authApiClient = remember { AuthApiClient() }
+    val coroutineScope = rememberCoroutineScope()
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+    var pendingProtectedRoute by remember { mutableStateOf<String?>(null) }
+    var loginError by remember { mutableStateOf<String?>(null) }
+
+    fun completeLoginNavigation() {
+        val targetRoute = pendingProtectedRoute
+        pendingProtectedRoute = null
+        navController.popBackStack()
+        if (targetRoute != null) {
+            navController.navigate(targetRoute) {
+                launchSingleTop = true
+            }
+        }
+    }
+
+    fun startGoogleLogin() {
+        if (repository.isAuthLoading) return
+        loginError = null
+        repository.beginLogin()
+        coroutineScope.launch {
+            runCatching {
+                val credential = googleAuthClient.signIn()
+                withContext(Dispatchers.IO) {
+                    authApiClient.exchangeGoogleIdToken(credential.idToken)
+                }
+            }.onSuccess { session ->
+                repository.login(session)
+                completeLoginNavigation()
+            }.onFailure { error ->
+                repository.failLogin()
+                loginError = error.message ?: "Google 로그인에 실패했습니다."
+            }
+        }
+    }
+
+    fun requestLogin(targetRoute: String? = null) {
+        pendingProtectedRoute = targetRoute
+        navController.navigate(Screen.Login.route) {
+            launchSingleTop = true
+        }
+    }
+
+    fun navigateProtected(route: String) {
+        if (repository.isLoggedIn) {
+            navController.navigate(route)
+        } else {
+            requestLogin(route)
+        }
+    }
 
     val showBottomBar = currentRoute in Screen.bottomTabs.map { it.route } ||
         currentRoute == Screen.Artworks.route ||
@@ -105,7 +170,6 @@ fun IumApp(initialArtworkId: String?) {
                         GoodsScreen(
                             repository,
                             onNavigate = { navController.navigate(it) },
-                            onLoginRequired = { navController.navigate(Screen.Login.route) },
                         )
                     }
                     composable(
@@ -181,21 +245,34 @@ fun IumApp(initialArtworkId: String?) {
                         CartScreen(
                             repository,
                             onBack = { navController.popBackStack() },
-                            onCheckout = { navController.navigate(Screen.Checkout.route) },
-                            onLogin = { navController.navigate(Screen.Login.route) },
+                            onCheckout = { navigateProtected(Screen.Checkout.route) },
+                            onLogin = { requestLogin(Screen.Checkout.route) },
                         )
                     }
                     composable(Screen.Checkout.route) {
-                        CheckoutScreen(repository) { navController.popBackStack() }
+                        if (repository.isLoggedIn) {
+                            CheckoutScreen(repository) { navController.popBackStack() }
+                        } else {
+                            LaunchedEffect(Unit) {
+                                requestLogin(Screen.Checkout.route)
+                            }
+                        }
                     }
                     composable(Screen.Login.route) {
                         LoginScreen(
-                            onClose = { navController.popBackStack() },
-                            onLogin = {
-                                repository.login()
+                            onClose = {
+                                pendingProtectedRoute = null
+                                loginError = null
                                 navController.popBackStack()
                             },
-                            onBrowse = { navController.popBackStack() },
+                            onLogin = { startGoogleLogin() },
+                            onBrowse = {
+                                pendingProtectedRoute = null
+                                loginError = null
+                                navController.popBackStack()
+                            },
+                            isLoading = repository.isAuthLoading,
+                            errorMessage = loginError,
                         )
                     }
                     composable(Screen.History.route) {
@@ -211,6 +288,12 @@ fun IumApp(initialArtworkId: String?) {
                             repository,
                             onBack = { navController.popBackStack() },
                             onNavigate = { navController.navigate(it) },
+                        )
+                    }
+                    composable(Screen.Settings.route) {
+                        SettingsScreen(
+                            repository = repository,
+                            onBack = { navController.popBackStack() },
                         )
                     }
                 }

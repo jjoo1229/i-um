@@ -32,12 +32,12 @@ public class GoodsController {
             museumShopImporter.importDefaultCategories(1, null);
             museumShopGoods = goods.findBySource(MUSEUMSHOP_SOURCE);
         }
-        return museumShopGoods.isEmpty() ? goods.findAll() : museumShopGoods;
+        return museumShopGoods;
     }
 
     @GetMapping("/goods/{id}")
     @Operation(summary = "굿즈 상세 조회", description = "굿즈 ID로 가격, 이미지, 추천 이유, 연결 작품 정보를 조회합니다.")
-    Goods detail(@Parameter(description = "조회할 굿즈 ID", example = "monet-scarf") @PathVariable("id") String id) {
+    Goods detail(@Parameter(description = "조회할 굿즈 ID", example = "museumshop-12345") @PathVariable("id") String id) {
         return goods.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Goods not found: " + id));
     }

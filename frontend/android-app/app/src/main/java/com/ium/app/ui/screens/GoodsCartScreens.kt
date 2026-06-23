@@ -94,7 +94,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit, onLoginRequired: () -> Unit) {
+fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
     var selectedGoods by remember { mutableStateOf<GoodsUi?>(null) }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var isGoodsLoading by remember { mutableStateOf(!repository.hasRemoteGoods()) }
@@ -113,11 +113,11 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit, onL
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             val goodsItems = if (isGoodsLoading) emptyList() else repository.goods
-            val categories = goodsItems.mapNotNull { it.category }.distinct().ifEmpty {
-                listOf("\uBB38\uAD6C/\uC0AC\uBB34", "\uCDE8\uBBF8/\uC644\uAD6C")
-            }
+            val categories = goodsItems
+                .mapNotNull { it.category?.trim()?.takeIf(String::isNotBlank) }
+                .distinct()
             val visibleGoods = selectedCategory?.let { category ->
-                goodsItems.filter { it.category == category }.ifEmpty { goodsItems }
+                goodsItems.filter { it.category?.trim() == category }
             } ?: goodsItems
 
             GoodsTopBar(
@@ -135,7 +135,7 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit, onL
                 item(span = { GridItemSpan(2) }) {
                     if (isGoodsLoading) {
                         GoodsCategorySkeleton()
-                    } else {
+                    } else if (categories.isNotEmpty()) {
                         GoodsCategoryChips(
                             categories = categories,
                             selectedCategory = selectedCategory,
@@ -169,7 +169,7 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit, onL
                 onConfirm = { quantity ->
                     repeat(quantity) { repository.addCart(goods.id) }
                     selectedGoods = null
-                    if (!repository.isLoggedIn) onLoginRequired() else onNavigate(Screen.Cart.route)
+                    onNavigate(Screen.Cart.route)
                 },
             )
         }

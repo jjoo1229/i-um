@@ -10,6 +10,7 @@ sealed class Screen(val route: String, val tabLabel: String? = null) {
     data object Login : Screen("login")
     data object History : Screen("history")
     data object LikedGoods : Screen("liked-goods")
+    data object Settings : Screen("settings")
     data object Checkout : Screen("checkout")
     data object Artworks : Screen("artworks")
     data object GoodsDetail : Screen("goods/{goodsId}") {
