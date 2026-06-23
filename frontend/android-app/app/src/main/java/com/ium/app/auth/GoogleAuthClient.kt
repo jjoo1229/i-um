@@ -1,10 +1,11 @@
-package com.ium.app.auth
+﻿package com.ium.app.auth
 
 import androidx.activity.ComponentActivity
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.ium.app.R
 
@@ -17,17 +18,18 @@ class GoogleAuthClient(private val activity: ComponentActivity) {
             "GOOGLE_OAUTH_CLIENT_ID must be set in frontend/android-app/local.properties."
         }
 
-        val googleIdOption = GetGoogleIdOption.Builder()
-            .setServerClientId(oauthClientId)
-            .setFilterByAuthorizedAccounts(false)
-            .setAutoSelectEnabled(false)
+        val googleSignInOption = GetSignInWithGoogleOption.Builder(oauthClientId)
             .build()
 
         val request = GetCredentialRequest.Builder()
-            .addCredentialOption(googleIdOption)
+            .addCredentialOption(googleSignInOption)
             .build()
 
-        val result = credentialManager.getCredential(activity, request)
+        val result = try {
+            credentialManager.getCredential(activity, request)
+        } catch (error: NoCredentialException) {
+            throw IllegalStateException("기기에서 사용할 수 있는 Google 계정을 찾지 못했습니다. Google 계정을 추가한 뒤 다시 시도해 주세요.", error)
+        }
         val credential = result.credential
         if (credential is CustomCredential &&
             credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -49,3 +51,5 @@ data class GoogleAuthCredential(
     val email: String,
     val displayName: String?,
 )
+
+
