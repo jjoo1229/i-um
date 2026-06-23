@@ -64,8 +64,10 @@ class DemoIumRepository {
         ),
     )
 
-    private val guestCart = mutableStateMapOf<String, Int>()
-    private val accountCart = mutableStateMapOf<String, Int>()
+    private val guestPickupCart = mutableStateMapOf<String, Int>()
+    private val guestDeliveryCart = mutableStateMapOf<String, Int>()
+    private val accountPickupCart = mutableStateMapOf<String, Int>()
+    private val accountDeliveryCart = mutableStateMapOf<String, Int>()
     private val guestLiked = mutableStateListOf<String>()
     private val accountLiked = mutableStateListOf<String>()
     private val guestNotes = mutableStateMapOf<String, String>()
@@ -236,24 +238,35 @@ class DemoIumRepository {
     fun answer(artworkId: String, question: String): String =
         "작품의 맥락을 기준으로 답변하면, 모네는 풍경을 설명하기보다 빛이 눈에 닿는 순간을 붙잡으려 했습니다. '$question'에 대한 해설은 전시 도슨트 데이터를 기반으로 제공됩니다."
 
-    fun addCart(goodsId: String) {
-        val cart = activeCart()
-        cart[goodsId] = (cart[goodsId] ?: 0) + 1
+    fun addCart(goodsId: String, method: CartDeliveryMethod = CartDeliveryMethod.Pickup, quantity: Int = 1) {
+        val cart = activeCart(method)
+        cart[goodsId] = (cart[goodsId] ?: 0) + quantity
     }
 
-    fun updateCartQuantity(goodsId: String, delta: Int) {
-        val cart = activeCart()
+    fun updateCartQuantity(goodsId: String, delta: Int, method: CartDeliveryMethod = CartDeliveryMethod.Pickup) {
+        val cart = activeCart(method)
         val next = (cart[goodsId] ?: 0) + delta
         if (next <= 0) cart.remove(goodsId) else cart[goodsId] = next
     }
 
-    fun removeFromCart(goodsId: String) {
-        activeCart().remove(goodsId)
+    fun removeFromCart(goodsId: String, method: CartDeliveryMethod? = null) {
+        if (method == null) {
+            activeCart(CartDeliveryMethod.Pickup).remove(goodsId)
+            activeCart(CartDeliveryMethod.Delivery).remove(goodsId)
+        } else {
+            activeCart(method).remove(goodsId)
+        }
     }
 
-    fun cartItems(): List<CartItemUi> = activeCart().mapNotNull { (id, qty) ->
+    fun cartItems(method: CartDeliveryMethod): List<CartItemUi> = activeCart(method).mapNotNull { (id, qty) ->
         goods.firstOrNull { it.id == id }?.let { CartItemUi(it, qty) }
     }
+
+    fun cartItems(): List<CartItemUi> = (activeCart(CartDeliveryMethod.Pickup).toList() + activeCart(CartDeliveryMethod.Delivery).toList())
+        .groupBy({ it.first }, { it.second })
+        .mapNotNull { (id, quantities) ->
+            goods.firstOrNull { it.id == id }?.let { CartItemUi(it, quantities.sum()) }
+        }
 
     fun cartTotal(): Int = cartItems().sumOf { it.goods.price * it.quantity }
 
@@ -287,7 +300,10 @@ class DemoIumRepository {
         authStatus = AuthStatus.Guest
     }
 
-    private fun activeCart() = if (isLoggedIn) accountCart else guestCart
+    private fun activeCart(method: CartDeliveryMethod) = when (method) {
+        CartDeliveryMethod.Pickup -> if (isLoggedIn) accountPickupCart else guestPickupCart
+        CartDeliveryMethod.Delivery -> if (isLoggedIn) accountDeliveryCart else guestDeliveryCart
+    }
 
     private fun activeLiked() = if (isLoggedIn) accountLiked else guestLiked
 
@@ -307,10 +323,15 @@ class DemoIumRepository {
     }
 
     private fun mergeGuestDataIntoAccount() {
-        guestCart.forEach { (goodsId, quantity) ->
-            accountCart[goodsId] = (accountCart[goodsId] ?: 0) + quantity
+        guestPickupCart.forEach { (goodsId, quantity) ->
+            accountPickupCart[goodsId] = (accountPickupCart[goodsId] ?: 0) + quantity
         }
-        guestCart.clear()
+        guestPickupCart.clear()
+
+        guestDeliveryCart.forEach { (goodsId, quantity) ->
+            accountDeliveryCart[goodsId] = (accountDeliveryCart[goodsId] ?: 0) + quantity
+        }
+        guestDeliveryCart.clear()
 
         guestLiked.forEach { goodsId ->
             if (goodsId !in accountLiked) accountLiked.add(goodsId)

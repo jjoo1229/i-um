@@ -1,10 +1,13 @@
 package com.ium.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +34,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddShoppingCart
@@ -43,14 +48,19 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,13 +72,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.ium.app.data.CartDeliveryMethod
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.data.GoodsUi
 import com.ium.app.data.IumApiClient
@@ -90,6 +106,7 @@ import com.ium.app.ui.components.IumInfoBanner
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,6 +115,7 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
     var selectedGoods by remember { mutableStateOf<GoodsUi?>(null) }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var isGoodsLoading by remember { mutableStateOf(!repository.hasRemoteGoods()) }
+    var showCartAddedPopup by remember { mutableStateOf(false) }
     val apiClient = remember { IumApiClient() }
 
     LaunchedEffect(Unit) {
@@ -166,11 +184,21 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
             GoodsOptionSheet(
                 goods = goods,
                 onDismiss = { selectedGoods = null },
-                onConfirm = { quantity ->
-                    repeat(quantity) { repository.addCart(goods.id) }
+                onConfirm = { quantity, method ->
+                    repository.addCart(goods.id, method, quantity)
                     selectedGoods = null
+                    showCartAddedPopup = true
+                },
+            )
+        }
+        if (showCartAddedPopup) {
+            CartAddedPopup(
+                onGoCart = {
+                    showCartAddedPopup = false
                     onNavigate(Screen.Cart.route)
                 },
+                onDismiss = { showCartAddedPopup = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
     }
@@ -446,7 +474,7 @@ private fun GoodsGridSkeletonCard() {
 private fun GoodsOptionSheet(
     goods: GoodsUi,
     onDismiss: () -> Unit,
-    onConfirm: (Int) -> Unit,
+    onConfirm: (Int, CartDeliveryMethod) -> Unit,
 ) {
     var quantity by remember(goods.id) { mutableIntStateOf(1) }
     var pickupSelected by remember(goods.id) { mutableStateOf(true) }
@@ -544,7 +572,15 @@ private fun GoodsOptionSheet(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("총 상품 금액", style = MaterialTheme.typography.bodyMedium, color = IumTextTertiary)
                 Text(formatWon(goods.price * quantity), style = MaterialTheme.typography.displayLarge)
-                IumPrimaryButton(text = "장바구니에 담기", onClick = { onConfirm(quantity) })
+                IumPrimaryButton(
+                    text = "장바구니에 담기",
+                    onClick = {
+                        onConfirm(
+                            quantity,
+                            if (pickupSelected) CartDeliveryMethod.Pickup else CartDeliveryMethod.Delivery,
+                        )
+                    },
+                )
             }
         }
     }
@@ -577,25 +613,27 @@ fun GoodsDetailScreen(
 ) {
     val goods = repository.goods(goodsId)
     val cartCount = repository.cartItems().sumOf { it.quantity }
+    var showCartAddedPopup by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize()) {
-        IumDetailTopBar(
-            title = "굿즈 상세",
-            onBack = onBack,
-            actions = {
-                BadgeIconButton(
-                    count = cartCount,
-                    onClick = { onNavigate(Screen.Cart.route) },
-                    icon = {
-                        Icon(Icons.Outlined.ShoppingBag, contentDescription = "장바구니", tint = IumBrand)
-                    },
-                )
-            },
-        )
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(bottom = 28.dp),
-        ) {
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            IumDetailTopBar(
+                title = "굿즈 상세",
+                onBack = onBack,
+                actions = {
+                    BadgeIconButton(
+                        count = cartCount,
+                        onClick = { onNavigate(Screen.Cart.route) },
+                        icon = {
+                            Icon(Icons.Outlined.ShoppingBag, contentDescription = "장바구니", tint = IumBrand)
+                        },
+                    )
+                },
+            )
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = 28.dp),
+            ) {
             item {
                 Box {
                     AsyncImage(
@@ -674,29 +712,43 @@ fun GoodsDetailScreen(
                 }
             }
             }
-        }
-        Surface(color = IumBackground, shadowElevation = 8.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                IumPrimaryButton(
-                    text = "장바구니 담기",
-                    onClick = { repository.addCart(goods.id) },
-                    modifier = Modifier.weight(1f),
-                    filled = false,
-                )
-                IumPrimaryButton(
-                    text = "구매 예약",
-                    onClick = {
-                        repository.addCart(goods.id)
-                        onNavigate(Screen.Checkout.route)
-                    },
-                    modifier = Modifier.weight(1f),
-                )
             }
+            Surface(color = IumBackground, shadowElevation = 8.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    IumPrimaryButton(
+                        text = "장바구니 담기",
+                        onClick = {
+                            repository.addCart(goods.id)
+                            showCartAddedPopup = true
+                        },
+                        modifier = Modifier.weight(1f),
+                        filled = false,
+                    )
+                    IumPrimaryButton(
+                        text = "구매 예약",
+                        onClick = {
+                            repository.addCart(goods.id)
+                            onNavigate(Screen.Checkout.route(CartDeliveryMethod.Pickup.name.lowercase()))
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        if (showCartAddedPopup) {
+            CartAddedPopup(
+                onGoCart = {
+                    showCartAddedPopup = false
+                    onNavigate(Screen.Cart.route)
+                },
+                onDismiss = { showCartAddedPopup = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }
@@ -735,36 +787,100 @@ private fun GoodsInfoRow(label: String, value: String, showDivider: Boolean = tr
 }
 
 @Composable
+fun CartAddedPopup(
+    onGoCart: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var visible by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        delay(3_000)
+        visible = false
+        delay(300)
+        onDismiss()
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(150)),
+        exit = fadeOut(animationSpec = tween(300)),
+        modifier = modifier,
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            color = IumTextPrimary,
+            shape = RoundedCornerShape(8.dp),
+            shadowElevation = 10.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "장바구니에 상품을 담았어요.",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = IumBackground,
+                )
+                Text(
+                    "바로가기 >",
+                    modifier = Modifier.clickable(onClick = onGoCart),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = IumBackground,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun CartScreen(
     repository: DemoIumRepository,
     onBack: () -> Unit,
-    onCheckout: () -> Unit,
-    onLogin: () -> Unit,
+    onCheckout: (CartDeliveryMethod) -> Unit,
+    onLogin: (CartDeliveryMethod) -> Unit,
+    onNavigate: (String) -> Unit,
 ) {
-    val items = repository.cartItems()
-    val total = repository.cartTotal()
+    var selectedMethod by remember { mutableStateOf(CartDeliveryMethod.Pickup) }
+    var selectedItemIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showMethodDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var pendingDeleteItemId by remember { mutableStateOf<String?>(null) }
+    val visibleItems = repository.cartItems(selectedMethod)
+    val visibleIds = visibleItems.map { it.goods.id }.toSet()
+    val selectedVisibleIds = selectedItemIds.intersect(visibleIds)
+    val allVisibleSelected = visibleItems.isNotEmpty() && selectedVisibleIds.size == visibleItems.size
+    val selectedTotal = visibleItems
+        .filter { it.goods.id in selectedItemIds }
+        .sumOf { it.goods.price * it.quantity }
+    val pickupCount = repository.cartItems(CartDeliveryMethod.Pickup).size
+    val deliveryCount = repository.cartItems(CartDeliveryMethod.Delivery).size
 
-    Column(Modifier.fillMaxSize()) {
-        IumDetailTopBar(
-            title = "장바구니",
-            onBack = onBack,
-            actions = {
-                IconButton(onClick = { items.forEach { repository.removeFromCart(it.goods.id) } }) {
-                    Icon(Icons.Default.Delete, null, tint = IumTextTertiary)
-                }
-            },
-        )
-        LazyColumn(
-            contentPadding = PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+    LaunchedEffect(visibleIds) {
+        selectedItemIds = selectedItemIds.intersect(visibleIds)
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            IumDetailTopBar(
+                title = "장바구니",
+                onBack = onBack,
+            )
+            LazyColumn(
+                contentPadding = PaddingValues(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 172.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             item {
                 IumOutlinedCard {
                     Column(Modifier.padding(20.dp)) {
                         Text("Cart", style = MaterialTheme.typography.labelSmall)
-                        Text("작품에서 담은 굿즈", style = MaterialTheme.typography.displayMedium)
+                        Text("장바구니", style = MaterialTheme.typography.displayMedium)
                         Text(
-                            "관람 중 마음에 든 굿즈를 모아봤어요. 작품별 추천 출처를 확인하고 전시 종료 후 한 번에 예약할 수 있습니다.",
+                            "구매할 굿즈를 픽업과 배송으로 나누어 확인하고 필요한 항목만 선택할 수 있어요.",
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(top = 8.dp),
                         )
@@ -775,73 +891,77 @@ fun CartScreen(
                 item {
                     IumInfoBanner(
                         title = "장바구니 저장은 로그인이 필요해요",
-                        body = "지금 담은 굿즈는 이 기기에서만 임시로 보관됩니다. 예약하거나 계정에 저장할 때 로그인하면 됩니다.",
+                        body = "지금 담은 굿즈는 이 기기에서만 임시로 보관됩니다. 구매하거나 계정에 저장하려면 로그인해 주세요.",
                     )
                 }
             }
-            items(items) { item ->
-                val artwork = repository.artwork(item.goods.artworkId)
-                IumOutlinedCard {
-                    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        AsyncImage(
-                            model = item.goods.imageUrl,
-                            contentDescription = item.goods.name,
-                            modifier = Modifier
-                                .size(88.dp)
-                                .clip(RoundedCornerShape(6.dp)),
-                            contentScale = ContentScale.Crop,
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(item.goods.name, fontWeight = FontWeight.SemiBold)
-                                    Text("추천 출처: ${artwork.title}, ${artwork.artist}", style = MaterialTheme.typography.labelSmall, color = IumTextTertiary)
-                                }
-                                IconButton(
-                                    onClick = { repository.removeFromCart(item.goods.id) },
-                                    modifier = Modifier.size(28.dp),
-                                ) {
-                                    Icon(Icons.Default.Close, null, tint = IumTextTertiary, modifier = Modifier.size(18.dp))
-                                }
-                            }
-                            Text("${item.goods.price}원", color = IumBrand, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(IumSurfaceMuted),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    IconButton(onClick = { repository.updateCartQuantity(item.goods.id, -1) }, modifier = Modifier.size(36.dp)) {
-                                        Icon(Icons.Default.Remove, null, tint = IumTextSecondary, modifier = Modifier.size(18.dp))
-                                    }
-                                    Text("${item.quantity}", style = MaterialTheme.typography.labelLarge)
-                                    IconButton(onClick = { repository.updateCartQuantity(item.goods.id, 1) }, modifier = Modifier.size(36.dp)) {
-                                        Icon(Icons.Default.Add, null, tint = IumTextSecondary, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                                Text("픽업 가능", style = MaterialTheme.typography.labelSmall, color = IumTextTertiary)
-                            }
+            item {
+                CartMethodTabs(
+                    selectedMethod = selectedMethod,
+                    pickupCount = pickupCount,
+                    deliveryCount = deliveryCount,
+                    onSelected = { selectedMethod = it },
+                )
+            }
+            item {
+                CartSelectionToolbar(
+                    checked = allVisibleSelected,
+                    enabled = visibleItems.isNotEmpty(),
+                    selectedCount = selectedVisibleIds.size,
+                    onCheckedChange = { checked ->
+                        selectedItemIds = if (checked) {
+                            selectedItemIds + visibleIds
+                        } else {
+                            selectedItemIds - visibleIds
+                        }
+                    },
+                    onChangeMethod = { showMethodDialog = true },
+                    onDeleteSelected = { showDeleteDialog = true },
+                )
+            }
+            if (visibleItems.isEmpty()) {
+                item {
+                    IumOutlinedCard {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                if (selectedMethod == CartDeliveryMethod.Pickup) "픽업 장바구니가 비어 있어요" else "배송 장바구니가 비어 있어요",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = IumTextPrimary,
+                            )
+                            Text(
+                                "배송방법 변경으로 장바구니 항목을 이 탭으로 옮길 수 있어요.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = IumTextSecondary,
+                            )
                         }
                     }
                 }
+            }
+            items(visibleItems) { item ->
+                CartItemCard(
+                    item = item,
+                    selected = item.goods.id in selectedItemIds,
+                    onSelectedChange = { checked ->
+                        selectedItemIds = if (checked) selectedItemIds + item.goods.id else selectedItemIds - item.goods.id
+                    },
+                    onRemove = { pendingDeleteItemId = item.goods.id },
+                    onQuantityChange = { delta -> repository.updateCartQuantity(item.goods.id, delta, selectedMethod) },
+                    onClick = { onNavigate(Screen.GoodsDetail.route(item.goods.id)) },
+                )
             }
             item {
                 IumOutlinedCard {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("상품 금액", style = MaterialTheme.typography.bodyMedium)
-                            Text("${total}원", style = MaterialTheme.typography.bodyMedium)
+                            Text("선택 상품 금액", style = MaterialTheme.typography.bodyMedium)
+                            Text(formatWon(selectedTotal), style = MaterialTheme.typography.bodyMedium)
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("예상 픽업 준비", style = MaterialTheme.typography.bodyMedium)
-                            Text("관람 종료 후 20분", style = MaterialTheme.typography.bodyMedium)
+                            Text(if (selectedMethod == CartDeliveryMethod.Pickup) "픽업 준비" else "배송 준비", style = MaterialTheme.typography.bodyMedium)
+                            Text(if (selectedMethod == CartDeliveryMethod.Pickup) "관람 종료 후 20분" else "주소 입력 후 출고", style = MaterialTheme.typography.bodyMedium)
                         }
                         Box(
                             Modifier
@@ -850,8 +970,8 @@ fun CartScreen(
                                 .background(IumBorderSubtle),
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-                            Text("총 예약 금액", style = MaterialTheme.typography.titleMedium)
-                            Text("${total}원", style = MaterialTheme.typography.displayMedium, color = IumBrand)
+                            Text("총 결제 금액", style = MaterialTheme.typography.titleMedium)
+                            Text(formatWon(selectedTotal), style = MaterialTheme.typography.displayMedium, color = IumBrand)
                         }
                     }
                 }
@@ -867,16 +987,198 @@ fun CartScreen(
                 ) {
                     Icon(Icons.Default.Info, null, tint = IumBrand, modifier = Modifier.size(20.dp))
                     Text(
-                        "MVP에서는 구매 예약까지 제공하고, 결제와 배송은 확장 기능으로 연결합니다.",
+                        "선택한 항목만 다음 구매 단계로 이동합니다. 배송방법 변경 시 기존 탭에도 항목을 남길 수 있어요.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = IumTextSecondary,
                     )
                 }
             }
-            item {
-                IumPrimaryButton(
-                    text = if (repository.isLoggedIn) "${total}원 구매 예약하기" else "로그인하고 ${total}원 구매 예약하기",
-                    onClick = { if (repository.isLoggedIn) onCheckout() else onLogin() },
+            }
+        }
+        CartCheckoutBottomBar(
+            count = selectedVisibleIds.size,
+            total = selectedTotal,
+            buttonText = if (selectedMethod == CartDeliveryMethod.Pickup) "픽업 구매하기" else "구매하기",
+            enabled = selectedVisibleIds.isNotEmpty(),
+            onClick = { if (repository.isLoggedIn) onCheckout(selectedMethod) else onLogin(selectedMethod) },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+
+    if (showMethodDialog) {
+        CartDeliveryMethodDialog(
+            currentMethod = selectedMethod,
+            selectedCount = selectedVisibleIds.size,
+            onDismiss = { showMethodDialog = false },
+            onConfirm = { targetMethod, keepInCurrentCart ->
+                val idsToMove = selectedVisibleIds
+                visibleItems.filter { it.goods.id in idsToMove }.forEach { item ->
+                    repository.addCart(item.goods.id, targetMethod, item.quantity)
+                    if (!keepInCurrentCart) {
+                        repository.removeFromCart(item.goods.id, selectedMethod)
+                    }
+                }
+                selectedMethod = targetMethod
+                selectedItemIds = idsToMove
+                showMethodDialog = false
+            },
+        )
+    }
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("선택 상품 삭제") },
+            text = { Text("선택된 상품을 삭제하시겠어요?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val idsToDelete = selectedVisibleIds
+                        idsToDelete.forEach { repository.removeFromCart(it, selectedMethod) }
+                        selectedItemIds = selectedItemIds - idsToDelete
+                        showDeleteDialog = false
+                    },
+                ) {
+                    Text("확인")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text("취소")
+                }
+            },
+        )
+    }
+
+    pendingDeleteItemId?.let { goodsId ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteItemId = null },
+            title = { Text("상품 삭제") },
+            text = { Text("해당 상품을 삭제하시겠어요?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        repository.removeFromCart(goodsId, selectedMethod)
+                        selectedItemIds = selectedItemIds - goodsId
+                        pendingDeleteItemId = null
+                    },
+                ) {
+                    Text("확인")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteItemId = null }) {
+                    Text("취소")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CartMethodTabs(
+    selectedMethod: CartDeliveryMethod,
+    pickupCount: Int,
+    deliveryCount: Int,
+    onSelected: (CartDeliveryMethod) -> Unit,
+) {
+    Surface(color = IumBackground) {
+        Column {
+            Row(Modifier.fillMaxWidth()) {
+                CartMethodTab(
+                    text = "픽업($pickupCount)",
+                    selected = selectedMethod == CartDeliveryMethod.Pickup,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelected(CartDeliveryMethod.Pickup) },
+                )
+                CartMethodTab(
+                    text = "배송($deliveryCount)",
+                    selected = selectedMethod == CartDeliveryMethod.Delivery,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelected(CartDeliveryMethod.Delivery) },
+                )
+            }
+            HorizontalDivider(color = IumBorderSubtle)
+        }
+    }
+}
+
+@Composable
+private fun CartMethodTab(
+    text: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .height(44.dp)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Bottom,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) IumTextPrimary else IumTextTertiary,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(if (selected) IumTextPrimary else Color.Transparent),
+        )
+    }
+
+}
+
+@Composable
+private fun CartSelectionToolbar(
+    checked: Boolean,
+    enabled: Boolean,
+    selectedCount: Int,
+    onCheckedChange: (Boolean) -> Unit,
+    onChangeMethod: () -> Unit,
+    onDeleteSelected: () -> Unit,
+) {
+    Surface(color = IumSurface) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp)
+                .padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = if (enabled) onCheckedChange else null,
+                modifier = Modifier.size(32.dp),
+            )
+            Text("전체", style = MaterialTheme.typography.labelSmall, color = IumTextSecondary)
+            Spacer(Modifier.width(12.dp))
+            TextButton(
+                onClick = onChangeMethod,
+                enabled = selectedCount > 0,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+            ) {
+                Text(
+                    "배송방법 변경 >",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selectedCount > 0) IumTextSecondary else IumTextTertiary,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(
+                onClick = onDeleteSelected,
+                enabled = selectedCount > 0,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+            ) {
+                Text(
+                    "선택삭제",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selectedCount > 0) IumTextSecondary else IumTextTertiary,
                 )
             }
         }
@@ -884,7 +1186,557 @@ fun CartScreen(
 }
 
 @Composable
-fun CheckoutScreen(repository: DemoIumRepository, onBack: () -> Unit) {
+private fun CartItemCard(
+    item: com.ium.app.data.CartItemUi,
+    selected: Boolean,
+    onSelectedChange: (Boolean) -> Unit,
+    onRemove: () -> Unit,
+    onQuantityChange: (Int) -> Unit,
+    onClick: () -> Unit,
+) {
+    IumOutlinedCard(onClick = onClick) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Box(Modifier.size(104.dp)) {
+                AsyncImage(
+                    model = item.goods.imageUrl,
+                    contentDescription = item.goods.name,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(6.dp)),
+                    contentScale = ContentScale.Crop,
+                )
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = onSelectedChange,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .size(28.dp),
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.goods.name, fontWeight = FontWeight.SemiBold, color = IumTextPrimary)
+                    }
+                    IconButton(
+                        onClick = onRemove,
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(Icons.Default.Close, null, tint = IumTextTertiary, modifier = Modifier.size(18.dp))
+                    }
+                }
+                Text(formatWon(item.goods.price), color = IumBrand, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(IumSurfaceMuted),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = { onQuantityChange(-1) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Default.Remove, null, tint = IumTextSecondary, modifier = Modifier.size(18.dp))
+                        }
+                        Text("${item.quantity}", style = MaterialTheme.typography.labelLarge)
+                        IconButton(onClick = { onQuantityChange(1) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Default.Add, null, tint = IumTextSecondary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Text(
+                        formatWon(item.goods.price * item.quantity),
+                        color = IumBrand,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CartCheckoutBottomBar(
+    count: Int,
+    total: Int,
+    buttonText: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = IumSurface,
+        shadowElevation = 10.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("총 ${count}건", style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
+                Text("결제 금액 ${formatWon(total)}", style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
+            }
+            IumPrimaryButton(
+                text = buttonText,
+                enabled = enabled,
+                onClick = onClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CartDeliveryMethodDialog(
+    currentMethod: CartDeliveryMethod,
+    selectedCount: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (CartDeliveryMethod, Boolean) -> Unit,
+) {
+    var targetMethod by remember(currentMethod) {
+        mutableStateOf(if (currentMethod == CartDeliveryMethod.Pickup) CartDeliveryMethod.Delivery else CartDeliveryMethod.Pickup)
+    }
+    var keepInCurrentCart by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("배송방법 변경") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("선택한 ${selectedCount}개 상품의 배송방법을 선택해 주세요.", style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CheckoutModeButton("픽업", selected = targetMethod == CartDeliveryMethod.Pickup, modifier = Modifier.weight(1f)) {
+                        targetMethod = CartDeliveryMethod.Pickup
+                    }
+                    CheckoutModeButton("배송", selected = targetMethod == CartDeliveryMethod.Delivery, modifier = Modifier.weight(1f)) {
+                        targetMethod = CartDeliveryMethod.Delivery
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Checkbox(checked = keepInCurrentCart, onCheckedChange = { keepInCurrentCart = it })
+                    Text("기존 장바구니에도 담아두기", style = MaterialTheme.typography.bodyMedium, color = IumTextPrimary)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(targetMethod, keepInCurrentCart) }) {
+                Text("변경")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("취소")
+            }
+        },
+    )
+}
+@Composable
+fun CheckoutScreen(repository: DemoIumRepository, method: CartDeliveryMethod, onBack: () -> Unit) {
+    val orderItems = repository.cartItems(method)
+    val total = orderItems.sumOf { it.goods.price * it.quantity }
+    val userName = repository.authSession?.user?.displayName.orEmpty()
+    var pickupName by remember(userName) { mutableStateOf(userName) }
+    var pickupPhone by remember { mutableStateOf("") }
+    var receiverName by remember(userName) { mutableStateOf(userName) }
+    var receiverPhone by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var selectedPickupShop by remember { mutableStateOf<String?>(null) }
+    var pickupNameTouched by remember { mutableStateOf(false) }
+    var pickupPhoneTouched by remember { mutableStateOf(false) }
+    var receiverNameTouched by remember { mutableStateOf(false) }
+    var receiverPhoneTouched by remember { mutableStateOf(false) }
+    var addressTouched by remember { mutableStateOf(false) }
+    val isDelivery = method == CartDeliveryMethod.Delivery
+    val isPickupNameValid = pickupName.trim().length >= 2
+    val isPickupPhoneValid = isValidKoreanMobileNumber(pickupPhone)
+    val isReceiverNameValid = receiverName.trim().length >= 2
+    val isReceiverPhoneValid = isValidKoreanMobileNumber(receiverPhone)
+    val canSubmitPickup = orderItems.isNotEmpty() && selectedPickupShop != null && isPickupNameValid && isPickupPhoneValid
+    val canSubmitDelivery = orderItems.isNotEmpty() && isReceiverNameValid && isReceiverPhoneValid && address.isNotBlank()
+    val canSubmit = if (isDelivery) canSubmitDelivery else canSubmitPickup
+
+    Column(Modifier.fillMaxSize()) {
+        IumDetailTopBar(
+            title = if (isDelivery) "배송 결제" else "픽업 예약",
+            onBack = onBack,
+            actions = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.Close, contentDescription = "닫기", tint = IumTextTertiary)
+                }
+            },
+        )
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
+            item {
+                CheckoutIntroCard(
+                    eyebrow = if (isDelivery) "Delivery Payment" else "Pickup Reservation",
+                    title = if (isDelivery) "배송 결제" else "픽업 예약",
+                    body = if (isDelivery) {
+                        "배송 받을 정보를 입력하면 주문 상품을 원하는 주소로 받아볼 수 있어요."
+                    } else {
+                        "국립중앙박물관 상품관에서 받을 상품을 미리 예약하고, 현장에서 빠르게 확인할 수 있어요."
+                    },
+                )
+            }
+            if (isDelivery) {
+                item {
+                    SectionTitle("배송 정보", trailing = "2-3일")
+                    IumOutlinedCard(modifier = Modifier.padding(top = 10.dp)) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            EditableCheckoutField(
+                                "받는 분",
+                                receiverName,
+                                onValueChange = { receiverName = it },
+                                onTouched = { receiverNameTouched = true },
+                                isError = receiverNameTouched && !isReceiverNameValid,
+                            )
+                            EditableCheckoutField(
+                                label = "연락처",
+                                value = receiverPhone,
+                                onValueChange = { receiverPhone = it.filter(Char::isDigit) },
+                                onTouched = { receiverPhoneTouched = true },
+                                keyboardType = KeyboardType.Number,
+                                isError = receiverPhoneTouched && !isReceiverPhoneValid,
+                            )
+                            EditableCheckoutField(
+                                "배송지 (도로명주소)",
+                                address,
+                                onValueChange = { address = it },
+                                onTouched = { addressTouched = true },
+                                placeholder = "도로명주소를 입력해 주세요",
+                                isError = addressTouched && address.isBlank(),
+                            )
+                            DeliveryRequestDropdown()
+                        }
+                    }
+                }
+            } else {
+                item {
+                    SectionTitle("픽업 정보", trailing = "상품관 선택")
+                    PickupShopSection(
+                        selectedShop = selectedPickupShop,
+                        onSelectShop = { selectedPickupShop = it },
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+                item {
+                    PickupReservationNotice()
+                }
+            }
+            item {
+                CheckoutOrderItemsSection(repository = repository, items = orderItems)
+            }
+            if (!isDelivery) {
+                item {
+                    SectionTitle("예약자 정보")
+                    IumOutlinedCard(modifier = Modifier.padding(top = 10.dp)) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            EditableCheckoutField(
+                                "이름",
+                                pickupName,
+                                onValueChange = { pickupName = it },
+                                onTouched = { pickupNameTouched = true },
+                                isError = pickupNameTouched && !isPickupNameValid,
+                            )
+                            EditableCheckoutField(
+                                label = "연락처",
+                                value = pickupPhone,
+                                onValueChange = { pickupPhone = it.filter(Char::isDigit) },
+                                onTouched = { pickupPhoneTouched = true },
+                                keyboardType = KeyboardType.Number,
+                                isError = pickupPhoneTouched && !isPickupPhoneValid,
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                CheckoutAmountSection(total = total)
+            }
+        }
+        Surface(color = IumBackground, shadowElevation = 8.dp) {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 14.dp)) {
+                IumPrimaryButton(
+                    text = if (isDelivery) "배송 주문하기" else "픽업 주문하기",
+                    enabled = canSubmit,
+                    onClick = onBack,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckoutIntroCard(eyebrow: String, title: String, body: String) {
+    IumOutlinedCard {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(eyebrow, style = MaterialTheme.typography.labelSmall)
+            Text(title, style = MaterialTheme.typography.displayMedium)
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = IumTextSecondary)
+        }
+    }
+}
+
+@Composable
+private fun PickupShopSection(
+    selectedShop: String?,
+    onSelectShop: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        PickupShopCard(
+            id = "shop-1",
+            title = "국립중앙박물관 상품관 1",
+            location = "메인숍 / 서관 1층 으뜸홀 옆",
+            body = "안내 데스크 근처에 위치하며, 가장 규모가 크고 다양한 문화상품을 갖추고 있습니다. 서관 1층 어린이박물관 근처에는 어린이 전용 상품관도 마련되어 있습니다.",
+            selected = selectedShop == "shop-1",
+            onSelect = onSelectShop,
+        )
+        PickupShopCard(
+            id = "shop-2",
+            title = "국립중앙박물관 상품관 2",
+            location = "상설전시관 1층 중앙",
+            body = "전시 관람 도중이나 관람을 마친 후 기념품을 구매하기 좋습니다.",
+            selected = selectedShop == "shop-2",
+            onSelect = onSelectShop,
+        )
+    }
+}
+
+@Composable
+private fun PickupShopCard(
+    id: String,
+    title: String,
+    location: String,
+    body: String,
+    selected: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .border(1.dp, if (selected) IumBrand else IumBorder.copy(alpha = 0.7f), shape)
+            .clickable { onSelect(id) },
+        shape = shape,
+        color = if (selected) IumBrandSoft.copy(alpha = 0.45f) else IumSurface,
+    ) {
+        Row(
+            modifier = Modifier.padding(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(IumBrand),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.ShoppingBag, contentDescription = null, tint = Color.White)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(title, style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
+                Text(location, style = MaterialTheme.typography.labelSmall, color = IumTextPrimary, fontWeight = FontWeight.SemiBold)
+                Text(body, style = MaterialTheme.typography.bodyMedium, color = IumTextSecondary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickupReservationNotice() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(IumBrandSoft.copy(alpha = 0.65f))
+            .border(1.dp, IumBorderSubtle, RoundedCornerShape(8.dp))
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.Info, contentDescription = null, tint = IumBrand, modifier = Modifier.size(24.dp))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("픽업 안내", style = MaterialTheme.typography.labelLarge, color = IumBrand, fontWeight = FontWeight.SemiBold)
+            Text(
+                "픽업 예약이 완료되면 예약 완료 화면에서 예약 내역과 상품관 위치를 확인할 수 있어요.",
+                style = MaterialTheme.typography.labelSmall,
+                color = IumTextSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CheckoutOrderItemsSection(repository: DemoIumRepository, items: List<com.ium.app.data.CartItemUi>) {
+    SectionTitle("주문 상품")
+    Column(
+        modifier = Modifier.padding(top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items.forEach { item ->
+            IumOutlinedCard {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AsyncImage(
+                        model = item.goods.imageUrl,
+                        contentDescription = item.goods.name,
+                        modifier = Modifier
+                            .size(76.dp)
+                            .clip(RoundedCornerShape(6.dp)),
+                        contentScale = ContentScale.Crop,
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(item.goods.name, style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
+                        Text("${item.quantity}개", style = MaterialTheme.typography.labelSmall, color = IumTextSecondary)
+                    }
+                    Text(formatWon(item.goods.price * item.quantity), style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditableCheckoutField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    onTouched: () -> Unit = {},
+    keyboardType: KeyboardType = KeyboardType.Text,
+    placeholder: String = "",
+    isError: Boolean = false,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = IumTextPrimary)
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.labelLarge.copy(color = IumTextPrimary),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .border(1.dp, if (isError) IumError else IumBorderSubtle, RoundedCornerShape(6.dp))
+                .onFocusChanged { focusState ->
+                    if (focusState.isFocused) {
+                        onTouched()
+                    }
+                }
+                .padding(horizontal = 16.dp),
+            decorationBox = { innerTextField ->
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                    if (value.isBlank() && placeholder.isNotBlank()) {
+                        Text(placeholder, style = MaterialTheme.typography.labelSmall, color = IumTextTertiary)
+                    }
+                    innerTextField()
+                }
+            },
+        )
+        if (isError) {
+            Text("올바른 형식으로 입력해주세요.", style = MaterialTheme.typography.labelSmall, color = IumError)
+        }
+    }
+}
+
+private fun isValidKoreanMobileNumber(value: String): Boolean = Regex("^010\\d{8}$").matches(value)
+
+@Composable
+private fun DeliveryRequestDropdown() {
+    val options = listOf("문 앞에 놓아주세요", "경비실에 맡겨주세요", "배송 전 연락주세요", "직접 받을게요")
+    var expanded by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(options.first()) }
+    val density = LocalDensity.current
+    var menuWidth by remember { mutableStateOf<Dp?>(null) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("배송 요청사항", style = MaterialTheme.typography.labelSmall, color = IumTextPrimary)
+        Box(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .border(1.dp, IumBorderSubtle, RoundedCornerShape(6.dp))
+                    .clickable { expanded = true }
+                    .onSizeChanged { size -> menuWidth = with(density) { size.width.toDp() } }
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(selected, style = MaterialTheme.typography.labelSmall, color = IumTextPrimary)
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = IumTextTertiary, modifier = Modifier.size(18.dp))
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier
+                    .then(menuWidth?.let { Modifier.width(it) } ?: Modifier.fillMaxWidth())
+                    .background(IumSurface),
+            ) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = {
+                            selected = option
+                            expanded = false
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckoutAmountSection(total: Int) {
+    SectionTitle("최종 결제 금액")
+    IumOutlinedCard(modifier = Modifier.padding(top = 10.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("상품 금액", style = MaterialTheme.typography.bodyMedium, color = IumTextSecondary)
+                Text(formatWon(total), style = MaterialTheme.typography.bodyMedium, color = IumTextPrimary)
+            }
+            HorizontalDivider(color = IumBorderSubtle)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                Text("최종 결제 금액", style = MaterialTheme.typography.titleMedium, color = IumTextPrimary)
+                Text(formatWon(total), style = MaterialTheme.typography.displayMedium, color = IumBrand, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegacyCheckoutScreen(repository: DemoIumRepository, onBack: () -> Unit) {
     val cartItems = repository.cartItems()
     val total = repository.cartTotal()
     var deliverySelected by remember { mutableStateOf(false) }
@@ -998,7 +1850,6 @@ fun CheckoutScreen(repository: DemoIumRepository, onBack: () -> Unit) {
                 SectionTitle("예약 상품")
             }
             items(cartItems) { item ->
-                val artwork = repository.artwork(item.goods.artworkId)
                 IumOutlinedCard {
                     Row(
                         modifier = Modifier.padding(14.dp),
@@ -1015,7 +1866,6 @@ fun CheckoutScreen(repository: DemoIumRepository, onBack: () -> Unit) {
                         )
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(item.goods.name, style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
-                            Text("추천 출처: ${artwork.title}, ${artwork.artist}", style = MaterialTheme.typography.labelSmall, color = IumTextTertiary)
                             Text("${item.quantity}개", style = MaterialTheme.typography.labelSmall, color = IumTextSecondary)
                         }
                         Text(formatWon(item.goods.price * item.quantity), style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
