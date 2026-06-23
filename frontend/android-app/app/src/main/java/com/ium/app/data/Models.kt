@@ -1,5 +1,11 @@
 package com.ium.app.data
 
+enum class AuthStatus {
+    Loading,
+    Guest,
+    Authenticated,
+}
+
 enum class ExplanationMode(val label: String) {
     EASY("쉬운 해설"),
     EXPERT("전문 해설"),

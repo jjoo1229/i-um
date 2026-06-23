@@ -1,5 +1,6 @@
 package com.ium.app.data
 
+import com.ium.app.BuildConfig
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONArray
@@ -7,10 +8,7 @@ import org.json.JSONObject
 
 class IumApiClient(
     private val baseUrls: List<String> = listOf(
-        "http://10.11.179.98:8080",
-        "http://10.0.2.2:8080",
-        "http://10.0.3.2:8080",
-        "http://127.0.0.1:8080",
+        BuildConfig.IUM_API_BASE_URL,
     ),
 ) {
     fun fetchArtworks(): List<ArtworkUi> {

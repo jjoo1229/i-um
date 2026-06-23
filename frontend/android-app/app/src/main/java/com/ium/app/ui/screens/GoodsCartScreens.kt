@@ -84,7 +84,7 @@ import com.ium.app.ui.components.IumPrimaryButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit, onLoginRequired: () -> Unit) {
+fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
     var selectedGoods by remember { mutableStateOf<GoodsUi?>(null) }
 
     Box(Modifier.fillMaxSize()) {
@@ -167,7 +167,7 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit, onL
                 onConfirm = { quantity ->
                     repeat(quantity) { repository.addCart(goods.id) }
                     selectedGoods = null
-                    if (!repository.isLoggedIn) onLoginRequired() else onNavigate(Screen.Cart.route)
+                    onNavigate(Screen.Cart.route)
                 },
             )
         }
