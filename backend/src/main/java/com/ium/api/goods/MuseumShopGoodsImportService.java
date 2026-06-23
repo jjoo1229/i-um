@@ -114,31 +114,37 @@ public class MuseumShopGoodsImportService {
 
     private List<String> saveItems(List<MuseumShopItem> items, Artwork linkedArtwork, OffsetDateTime importedAt) {
         List<String> importedGoodsIds = new ArrayList<>();
+        List<Artwork> matchCandidates = linkedArtwork == null ? artworks.findAll() : List.of();
         for (MuseumShopItem item : items) {
             String goodsId = goodsId(item.goodcode());
-            Goods entity = goods.findBySourceAndExternalId(SOURCE, item.goodcode())
-                    .orElseGet(() -> new Goods(
-                            goodsId,
-                            item.name(),
-                            item.price(),
-                            item.imageUrl(),
-                            recommendationReason(item),
-                            linkedArtwork,
-                            SOURCE,
-                            item.goodcode(),
-                            item.sourceUrl(),
-                            item.category(),
-                            item.description(),
-                            item.soldOut(),
-                            importedAt
-                    ));
+            java.util.Optional<Goods> existing = goods.findBySourceAndExternalId(SOURCE, item.goodcode());
+            Artwork matchedArtwork = linkedArtwork != null ? linkedArtwork : matchArtwork(item, matchCandidates);
+            if (matchedArtwork == null && existing.isPresent()) {
+                matchedArtwork = existing.get().getArtwork();
+            }
+            Artwork finalMatchedArtwork = matchedArtwork;
+            Goods entity = existing.orElseGet(() -> new Goods(
+                    goodsId,
+                    item.name(),
+                    item.price(),
+                    item.imageUrl(),
+                    recommendationReason(item, finalMatchedArtwork),
+                    finalMatchedArtwork,
+                    SOURCE,
+                    item.goodcode(),
+                    item.sourceUrl(),
+                    item.category(),
+                    item.description(),
+                    item.soldOut(),
+                    importedAt
+            ));
 
             entity.updateImportedData(
                     item.name(),
                     item.price(),
                     item.imageUrl(),
-                    recommendationReason(item),
-                    linkedArtwork,
+                    recommendationReason(item, matchedArtwork),
+                    matchedArtwork,
                     item.sourceUrl(),
                     item.category(),
                     item.description(),
@@ -149,7 +155,6 @@ public class MuseumShopGoodsImportService {
         }
         return importedGoodsIds;
     }
-
     private Artwork linkedArtwork(String artworkId) {
         if (!StringUtils.hasText(artworkId)) {
             return null;
@@ -264,7 +269,86 @@ public class MuseumShopGoodsImportService {
         return BASE_URL + (url.startsWith("/") ? url : "/" + url);
     }
 
-    private String recommendationReason(MuseumShopItem item) {
+    private Artwork matchArtwork(MuseumShopItem item, List<Artwork> candidates) {
+        String searchText = normalizedSearchText(item.name(), item.description(), item.category());
+        if (!StringUtils.hasText(searchText)) {
+            return null;
+        }
+        return candidates.stream()
+                .map(artwork -> new ScoredArtwork(artwork, scoreArtwork(searchText, artwork)))
+                .filter(scored -> scored.score() >= 60)
+                .max(java.util.Comparator.comparingInt(ScoredArtwork::score))
+                .map(ScoredArtwork::artwork)
+                .orElse(null);
+    }
+
+    private int scoreArtwork(String searchText, Artwork artwork) {
+        int score = 0;
+        score = Math.max(score, scoreTerm(searchText, artwork.getTitle(), 100));
+        score = Math.max(score, scoreTerm(searchText, artwork.getHanjaTitle(), 90));
+        score = Math.max(score, scoreTerm(searchText, artwork.getEnglishTitle(), 80));
+        if (artwork.getArtist() != null) {
+            score = Math.max(score, scoreTerm(searchText, artwork.getArtist().getName(), 40));
+        }
+        score = Math.max(score, scoreTerm(searchText, artwork.getCategory(), 25));
+        return score;
+    }
+
+    private int scoreTerm(String searchText, String term, int weight) {
+        String normalized = normalize(term);
+        if (!StringUtils.hasText(normalized) || normalized.length() < 2) {
+            return 0;
+        }
+        if (searchText.contains(normalized)) {
+            return weight;
+        }
+
+        int overlapLength = longestCommonSubstringLength(searchText, normalized);
+        if (overlapLength < 4) {
+            return 0;
+        }
+        double coverage = (double) overlapLength / normalized.length();
+        if (coverage < 0.5) {
+            return 0;
+        }
+        return (int) Math.round(weight * coverage);
+    }
+
+    private int longestCommonSubstringLength(String left, String right) {
+        int[][] lengths = new int[left.length() + 1][right.length() + 1];
+        int longest = 0;
+        for (int i = 1; i <= left.length(); i++) {
+            for (int j = 1; j <= right.length(); j++) {
+                if (left.charAt(i - 1) == right.charAt(j - 1)) {
+                    lengths[i][j] = lengths[i - 1][j - 1] + 1;
+                    longest = Math.max(longest, lengths[i][j]);
+                }
+            }
+        }
+        return longest;
+    }
+
+    private String normalizedSearchText(String... values) {
+        return java.util.Arrays.stream(values)
+                .filter(StringUtils::hasText)
+                .map(this::normalize)
+                .filter(StringUtils::hasText)
+                .collect(java.util.stream.Collectors.joining(" "));
+    }
+
+    private String normalize(String value) {
+        if (!StringUtils.hasText(value)) {
+            return "";
+        }
+        return value.toLowerCase(Locale.ROOT)
+                .replaceAll("[^\\p{IsAlphabetic}\\p{IsDigit}가-힣]+", "")
+                .trim();
+    }
+
+    private String recommendationReason(MuseumShopItem item, Artwork matchedArtwork) {
+        if (matchedArtwork != null) {
+            return "'" + matchedArtwork.getTitle() + "'와 연결된 뮤지엄샵 굿즈입니다.";
+        }
         if (StringUtils.hasText(item.description())) {
             return item.description();
         }
@@ -273,7 +357,6 @@ public class MuseumShopGoodsImportService {
         }
         return "Imported from the National Museum Foundation museum shop.";
     }
-
     private String goodsId(String externalId) {
         return "museumshop-" + UUID.nameUUIDFromBytes(externalId.getBytes(StandardCharsets.UTF_8));
     }
@@ -307,6 +390,12 @@ public class MuseumShopGoodsImportService {
     ) {
     }
 
+    private record ScoredArtwork(
+            Artwork artwork,
+            int score
+    ) {
+    }
+
     private record MuseumShopItem(
             String bcode,
             String goodcode,
@@ -320,3 +409,5 @@ public class MuseumShopGoodsImportService {
     ) {
     }
 }
+
+
