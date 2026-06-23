@@ -14,6 +14,9 @@ sealed class Screen(val route: String, val tabLabel: String? = null) {
     data object Checkout : Screen("checkout/{method}") {
         fun route(method: String = "pickup") = "checkout/$method"
     }
+    data object Payment : Screen("payment/{method}") {
+        fun route(method: String = "pickup") = "payment/$method"
+    }
     data object Artworks : Screen("artworks")
     data object GoodsDetail : Screen("goods/{goodsId}") {
         fun route(goodsId: String) = "goods/$goodsId"

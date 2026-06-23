@@ -1,5 +1,11 @@
 package com.ium.app.ui.screens
 
+import android.annotation.SuppressLint
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -83,7 +89,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
+import com.ium.app.BuildConfig
 import com.ium.app.data.CartDeliveryMethod
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.data.GoodsUi
@@ -1343,7 +1351,12 @@ private fun CartDeliveryMethodDialog(
     )
 }
 @Composable
-fun CheckoutScreen(repository: DemoIumRepository, method: CartDeliveryMethod, onBack: () -> Unit) {
+fun CheckoutScreen(
+    repository: DemoIumRepository,
+    method: CartDeliveryMethod,
+    onBack: () -> Unit,
+    onPayment: (CartDeliveryMethod) -> Unit,
+) {
     val orderItems = repository.cartItems(method)
     val total = orderItems.sumOf { it.goods.price * it.quantity }
     val userName = repository.authSession?.user?.displayName.orEmpty()
@@ -1474,7 +1487,7 @@ fun CheckoutScreen(repository: DemoIumRepository, method: CartDeliveryMethod, on
                 IumPrimaryButton(
                     text = if (isDelivery) "배송 주문하기" else "픽업 주문하기",
                     enabled = canSubmit,
-                    onClick = onBack,
+                    onClick = { onPayment(method) },
                 )
             }
         }
@@ -1733,6 +1746,167 @@ private fun CheckoutAmountSection(total: Int) {
             }
         }
     }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun TossPaymentScreen(
+    repository: DemoIumRepository,
+    method: CartDeliveryMethod,
+    onBack: () -> Unit,
+    onPaymentFinished: () -> Unit,
+) {
+    val orderItems = repository.cartItems(method)
+    val amount = orderItems.sumOf { it.goods.price * it.quantity }
+    val orderName = when {
+        orderItems.isEmpty() -> "이음 뮤지엄 굿즈"
+        orderItems.size == 1 -> orderItems.first().goods.name
+        else -> "${orderItems.first().goods.name} 외 ${orderItems.size - 1}건"
+    }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    Column(Modifier.fillMaxSize()) {
+        IumDetailTopBar(
+            title = if (method == CartDeliveryMethod.Delivery) "배송 결제" else "픽업 결제",
+            onBack = onBack,
+            actions = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.Close, contentDescription = "닫기", tint = IumTextTertiary)
+                }
+            },
+        )
+        message?.let { text ->
+            IumInfoBanner(
+                title = "결제 안내",
+                body = text,
+            )
+        }
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { context ->
+                WebView(context).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.javaScriptCanOpenWindowsAutomatically = true
+                    webChromeClient = WebChromeClient()
+                    addJavascriptInterface(
+                        object {
+                            @JavascriptInterface
+                            fun reportError(errorMessage: String) {
+                                post { message = errorMessage }
+                            }
+                        },
+                        "IumPayment",
+                    )
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                            val url = request.url.toString()
+                            return handleTossPaymentUrl(
+                                url = url,
+                                onSuccess = {
+                                    message = "결제가 완료되었어요."
+                                    onPaymentFinished()
+                                },
+                                onFail = { failMessage ->
+                                    message = failMessage
+                                },
+                            )
+                        }
+                    }
+                    loadDataWithBaseURL(
+                        "https://ium.app",
+                        tossPaymentWindowHtml(
+                            clientKey = BuildConfig.TOSS_PAYMENTS_CLIENT_KEY,
+                            amount = amount,
+                            orderId = "ium-${method.name.lowercase()}-${System.currentTimeMillis()}",
+                            orderName = orderName,
+                            customerName = repository.authSession?.user?.displayName ?: "이음 고객",
+                        ),
+                        "text/html",
+                        "UTF-8",
+                        null,
+                    )
+                }
+            },
+        )
+    }
+}
+
+private fun handleTossPaymentUrl(
+    url: String,
+    onSuccess: () -> Unit,
+    onFail: (String) -> Unit,
+): Boolean {
+    return when {
+        url.startsWith("ium://payment/success") -> {
+            onSuccess()
+            true
+        }
+        url.startsWith("ium://payment/fail") -> {
+            onFail("결제가 완료되지 않았어요. 다시 시도해 주세요.")
+            true
+        }
+        else -> false
+    }
+}
+
+private fun tossPaymentWindowHtml(
+    clientKey: String,
+    amount: Int,
+    orderId: String,
+    orderName: String,
+    customerName: String,
+): String {
+    fun String.escapeJs(): String = replace("\\", "\\\\").replace("'", "\\'")
+    return """
+        <!doctype html>
+        <html lang="ko">
+        <head>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+          <script src="https://js.tosspayments.com/v2/standard"></script>
+          <style>
+            body { margin: 0; padding: 20px; font-family: sans-serif; background: #fff; color: #191f28; }
+            .title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+            .subtitle { font-size: 13px; color: #6b7280; margin-bottom: 24px; }
+            .notice { padding: 14px; border-radius: 8px; background: #f3f4f6; color: #4b5563; font-size: 13px; line-height: 1.5; }
+            button { width: 100%; height: 52px; margin-top: 20px; border: 0; border-radius: 8px; background: #191f28; color: #fff; font-size: 16px; font-weight: 700; }
+          </style>
+        </head>
+        <body>
+          <div class="title">${orderName.escapeJs()}</div>
+          <div class="subtitle">결제 금액 ${"%,d".format(amount)}원</div>
+          <div class="notice">결제하기 버튼을 누르면 토스페이먼츠 통합결제창으로 이동합니다.</div>
+          <button id="payment-button">결제하기</button>
+          <script>
+            async function main() {
+              try {
+                const tossPayments = TossPayments('${clientKey.escapeJs()}');
+                const payment = tossPayments.payment({ customerKey: TossPayments.ANONYMOUS });
+                document.getElementById('payment-button').addEventListener('click', async function () {
+                  try {
+                    await payment.requestPayment({
+                      method: 'CARD',
+                      amount: { currency: 'KRW', value: $amount },
+                      orderId: '${orderId.escapeJs()}',
+                      orderName: '${orderName.escapeJs()}',
+                      successUrl: 'ium://payment/success',
+                      failUrl: 'ium://payment/fail',
+                      customerName: '${customerName.escapeJs()}'
+                    });
+                  } catch (error) {
+                    window.IumPayment.reportError(error.message || '결제를 시작할 수 없어요.');
+                  }
+                });
+              } catch (error) {
+                window.IumPayment.reportError(error.message || '결제 위젯을 불러오지 못했어요.');
+              }
+            }
+            main();
+          </script>
+        </body>
+        </html>
+    """.trimIndent()
 }
 
 @Composable

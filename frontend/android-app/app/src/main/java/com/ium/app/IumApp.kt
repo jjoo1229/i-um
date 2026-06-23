@@ -43,6 +43,7 @@ import com.ium.app.ui.screens.LikedGoodsScreen
 import com.ium.app.ui.screens.LoginScreen
 import com.ium.app.ui.screens.MyPageScreen
 import com.ium.app.ui.screens.NfcGuideScreen
+import com.ium.app.ui.screens.TossPaymentScreen
 import com.ium.app.ui.screens.SettingsScreen
 import com.ium.app.ui.screens.SplashScreen
 import com.ium.app.ui.screens.ViewingHistoryScreen
@@ -280,12 +281,32 @@ fun IumApp(nfcArtworkId: String?) {
                             else -> CartDeliveryMethod.Pickup
                         }
                         if (repository.isLoggedIn) {
-                            CheckoutScreen(repository, checkoutMethod) { navController.popBackStack() }
+                            CheckoutScreen(
+                                repository = repository,
+                                method = checkoutMethod,
+                                onBack = { navController.popBackStack() },
+                                onPayment = { method -> navController.navigate(Screen.Payment.route(method.name.lowercase())) },
+                            )
                         } else {
                             LaunchedEffect(Unit) {
                                 requestLogin(Screen.Checkout.route(checkoutMethod.name.lowercase()))
                             }
                         }
+                    }
+                    composable(
+                        Screen.Payment.route,
+                        arguments = listOf(navArgument("method") { type = NavType.StringType }),
+                    ) { entry ->
+                        val paymentMethod = when (entry.arguments?.getString("method")) {
+                            "delivery" -> CartDeliveryMethod.Delivery
+                            else -> CartDeliveryMethod.Pickup
+                        }
+                        TossPaymentScreen(
+                            repository = repository,
+                            method = paymentMethod,
+                            onBack = { navController.popBackStack() },
+                            onPaymentFinished = { navController.popBackStack(Screen.Cart.route, inclusive = false) },
+                        )
                     }
                     composable(Screen.Login.route) {
                         LoginScreen(
