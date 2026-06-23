@@ -103,6 +103,16 @@ public class GoogleAuthService {
         }
     }
 
+
+    private String maskClientId(String clientId) {
+        if (clientId == null || clientId.isBlank()) {
+            return "<blank>";
+        }
+        if (clientId.length() <= 32) {
+            return "<short-or-invalid>";
+        }
+        return clientId.substring(0, 8) + "..." + clientId.substring(clientId.length() - 24);
+    }
     public record AuthResponse(String accessToken, long expiresAt, UserProfile user) {
     }
 
