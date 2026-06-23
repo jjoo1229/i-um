@@ -20,6 +20,8 @@ class IumApiClient(
 
     fun fetchGoods(): List<GoodsUi> = fetchGoods(baseUrl)
 
+    fun fetchGoodsForArtwork(artworkId: String): List<GoodsUi> = fetchGoodsForArtwork(baseUrl, artworkId)
+
     private fun fetchCurrentExhibitions(baseUrl: String): List<ExhibitionUi> {
         val connection = URL("$baseUrl/api/exhibitions?status=CURRENT").openConnection() as HttpURLConnection
         return try {
@@ -131,6 +133,26 @@ class IumApiClient(
         }
     }
 
+    private fun fetchGoodsForArtwork(baseUrl: String, artworkId: String): List<GoodsUi> {
+        val connection = URL("$baseUrl/api/artworks/$artworkId/goods").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.setRequestProperty("Accept", "application/json")
+
+            val status = connection.responseCode
+            val body = if (status in 200..299) {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IllegalStateException("$baseUrl artwork goods $status $error")
+            }
+            parseGoods(body)
+        } finally {
+            connection.disconnect()
+        }
+    }
     private fun parseExhibition(item: JSONObject): ExhibitionUi {
         val startsOn = item.optNullableString("startsOn")?.replace("-", ".")
         val endsOn = item.optNullableString("endsOn")?.replace("-", ".")
@@ -227,5 +249,8 @@ class IumApiClient(
         return value.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
     }
 }
+
+
+
 
 
