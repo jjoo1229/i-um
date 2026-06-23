@@ -269,6 +269,7 @@ fun IumApp(nfcArtworkId: String?) {
                             onBack = { navController.popBackStack() },
                             onCheckout = { navigateProtected(Screen.Checkout.route) },
                             onLogin = { requestLogin(Screen.Checkout.route) },
+                            onNavigate = { route -> navController.navigate(route) },
                         )
                     }
                     composable(Screen.Checkout.route) {
