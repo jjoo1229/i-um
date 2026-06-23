@@ -92,6 +92,11 @@ fun HomeScreen(
         }.onSuccess { remoteArtworks ->
             repository.replaceRemoteArtworks(remoteArtworks)
         }
+        runCatching {
+            withContext(Dispatchers.IO) { apiClient.fetchGoods() }
+        }.onSuccess { remoteGoods ->
+            repository.replaceRemoteGoods(remoteGoods)
+        }
     }
 
     Column(Modifier.fillMaxSize()) {

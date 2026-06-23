@@ -1,5 +1,6 @@
-package com.ium.app.data
+﻿package com.ium.app.data
 
+import com.ium.app.BuildConfig
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONArray
@@ -7,12 +8,15 @@ import org.json.JSONObject
 
 class IumApiClient(
     private val baseUrls: List<String> = listOf(
+        BuildConfig.IUM_API_BASE_URL,
         "http://192.168.33.118:8080",
         "http://10.11.179.98:8080",
         "http://10.0.2.2:8080",
         "http://10.0.3.2:8080",
         "http://127.0.0.1:8080",
-    ),
+    ).map { it.trim().trimEnd('/') }
+        .filter { it.isNotBlank() }
+        .distinct(),
 ) {
     fun fetchArtworks(): List<ArtworkUi> {
         var lastError: Throwable? = null
@@ -26,7 +30,6 @@ class IumApiClient(
         throw IllegalStateException(lastError?.message ?: "API 서버에 연결하지 못했습니다.")
     }
 
-
     fun fetchCurrentExhibitions(): List<ExhibitionUi> {
         var lastError: Throwable? = null
         baseUrls.forEach { baseUrl ->
@@ -38,6 +41,7 @@ class IumApiClient(
         }
         throw IllegalStateException(lastError?.message ?: "현재 전시 목록을 가져오지 못했습니다.")
     }
+
     fun fetchCurrentExhibition(): ExhibitionUi {
         var lastError: Throwable? = null
         baseUrls.forEach { baseUrl ->
@@ -49,6 +53,7 @@ class IumApiClient(
         }
         throw IllegalStateException(lastError?.message ?: "현재 전시 정보를 가져오지 못했습니다.")
     }
+
     fun fetchAudioGuide(artworkId: String, mode: ExplanationMode = ExplanationMode.EASY): AudioGuideUi {
         var lastError: Throwable? = null
         baseUrls.forEach { baseUrl ->
@@ -59,6 +64,18 @@ class IumApiClient(
             }
         }
         throw IllegalStateException(lastError?.message ?: "사전 생성 음성 도슨트를 찾지 못했습니다.")
+    }
+
+    fun fetchGoods(): List<GoodsUi> {
+        var lastError: Throwable? = null
+        baseUrls.forEach { baseUrl ->
+            runCatching {
+                return fetchGoods(baseUrl)
+            }.onFailure { error ->
+                lastError = error
+            }
+        }
+        throw IllegalStateException(lastError?.message ?: "API goods server is not reachable")
     }
 
     private fun fetchCurrentExhibitions(baseUrl: String): List<ExhibitionUi> {
@@ -82,6 +99,7 @@ class IumApiClient(
             connection.disconnect()
         }
     }
+
     private fun fetchCurrentExhibition(baseUrl: String): ExhibitionUi {
         val connection = URL("$baseUrl/api/exhibitions/current").openConnection() as HttpURLConnection
         return try {
@@ -102,6 +120,7 @@ class IumApiClient(
             connection.disconnect()
         }
     }
+
     private fun fetchAudioGuide(baseUrl: String, artworkId: String, mode: ExplanationMode): AudioGuideUi {
         val connection = URL("$baseUrl/api/artworks/$artworkId/audio-guides/${mode.name}").openConnection() as HttpURLConnection
         return try {
@@ -127,6 +146,7 @@ class IumApiClient(
             connection.disconnect()
         }
     }
+
     private fun fetchArtworks(baseUrl: String): List<ArtworkUi> {
         val connection = URL("$baseUrl/api/artworks").openConnection() as HttpURLConnection
         return try {
@@ -143,6 +163,27 @@ class IumApiClient(
                 throw IllegalStateException("$baseUrl API $status $error")
             }
             parseArtworks(body)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun fetchGoods(baseUrl: String): List<GoodsUi> {
+        val connection = URL("$baseUrl/api/goods").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.setRequestProperty("Accept", "application/json")
+
+            val status = connection.responseCode
+            val body = if (status in 200..299) {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IllegalStateException("$baseUrl API $status $error")
+            }
+            parseGoods(body)
         } finally {
             connection.disconnect()
         }
@@ -171,6 +212,7 @@ class IumApiClient(
             sourceUrl = item.optNullableString("sourceUrl"),
         )
     }
+
     private fun parseArtworks(body: String): List<ArtworkUi> {
         val array = JSONArray(body)
         val jsonItems = List(array.length()) { index -> array.getJSONObject(index) }
@@ -194,6 +236,9 @@ class IumApiClient(
                 summary = item.optNullableString("summary") ?: "작품 설명이 준비 중입니다.",
                 imageUrl = item.optNullableString("localImageUrl") ?: item.optNullableString("imageUrl").orEmpty(),
                 localImageUrl = item.optNullableString("localImageUrl"),
+                audioGuideUrl = item.optNullableString("audioGuideUrl"),
+                audioGuideScript = item.optNullableString("audioGuideScript"),
+                audioGuideDurationMs = if (item.has("audioGuideDurationMs") && !item.isNull("audioGuideDurationMs")) item.optInt("audioGuideDurationMs") else null,
                 source = item.optNullableString("source"),
                 externalId = item.optNullableString("externalId"),
                 sourceUrl = item.optNullableString("sourceUrl"),
@@ -207,6 +252,29 @@ class IumApiClient(
                 originalMetadata = item.optNullableString("originalMetadata"),
             )
         }
+    }
+
+    private fun parseGoods(body: String): List<GoodsUi> {
+        val array = JSONArray(body)
+        return List(array.length()) { index -> array.getJSONObject(index) }
+            .map { item ->
+                val artwork = item.optJSONObject("artwork")
+                GoodsUi(
+                    id = item.optNullableString("id").orEmpty(),
+                    name = item.optNullableString("name") ?: "Museum goods",
+                    price = item.optInt("price", 0),
+                    artworkId = artwork?.optNullableString("id") ?: item.optNullableString("artworkId").orEmpty(),
+                    reason = item.optNullableString("recommendationReason")
+                        ?: item.optNullableString("description")
+                        ?: item.optNullableString("category")
+                        ?: "National Museum of Korea goods",
+                    imageUrl = item.optNullableString("localImageUrl") ?: item.optNullableString("imageUrl").orEmpty(),
+                    localImageUrl = item.optNullableString("localImageUrl"),
+                    sourceUrl = item.optNullableString("sourceUrl"),
+                    category = item.optNullableString("category"),
+                    soldOut = item.optBoolean("soldOut", false),
+                )
+            }
     }
 
     private fun JSONObject.optNullableString(name: String): String? {

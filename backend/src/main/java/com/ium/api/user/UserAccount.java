@@ -21,6 +21,15 @@ public class UserAccount {
         this.email = email;
     }
 
+    public void updateProfile(String displayName, String email) {
+        if (displayName != null && !displayName.isBlank()) {
+            this.displayName = displayName;
+        }
+        if (email != null && !email.isBlank()) {
+            this.email = email;
+        }
+    }
+
     public String getId() {
         return id;
     }

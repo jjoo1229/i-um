@@ -14,21 +14,30 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api")
 @Tag(name = "굿즈", description = "뮤지엄 굿즈 목록, 상세, 작품 연관 굿즈 조회 API")
 public class GoodsController {
-    private final GoodsRepository goods;
+    private static final String MUSEUMSHOP_SOURCE = "MUSEUMSHOP";
 
-    public GoodsController(GoodsRepository goods) {
+    private final GoodsRepository goods;
+    private final MuseumShopGoodsImportService museumShopImporter;
+
+    public GoodsController(GoodsRepository goods, MuseumShopGoodsImportService museumShopImporter) {
         this.goods = goods;
+        this.museumShopImporter = museumShopImporter;
     }
 
     @GetMapping("/goods")
     @Operation(summary = "굿즈 목록 조회", description = "등록된 전체 뮤지엄 굿즈 목록을 조회합니다.")
     List<Goods> list() {
-        return goods.findAll();
+        List<Goods> museumShopGoods = goods.findBySource(MUSEUMSHOP_SOURCE);
+        if (museumShopGoods.isEmpty()) {
+            museumShopImporter.importDefaultCategories(1, null);
+            museumShopGoods = goods.findBySource(MUSEUMSHOP_SOURCE);
+        }
+        return museumShopGoods;
     }
 
     @GetMapping("/goods/{id}")
     @Operation(summary = "굿즈 상세 조회", description = "굿즈 ID로 가격, 이미지, 추천 이유, 연결 작품 정보를 조회합니다.")
-    Goods detail(@Parameter(description = "조회할 굿즈 ID", example = "monet-scarf") @PathVariable("id") String id) {
+    Goods detail(@Parameter(description = "조회할 굿즈 ID", example = "museumshop-12345") @PathVariable("id") String id) {
         return goods.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Goods not found: " + id));
     }

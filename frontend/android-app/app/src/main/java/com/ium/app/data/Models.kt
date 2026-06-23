@@ -1,4 +1,10 @@
-package com.ium.app.data
+﻿package com.ium.app.data
+
+enum class AuthStatus {
+    Loading,
+    Guest,
+    Authenticated,
+}
 
 enum class ExplanationMode(val label: String) {
     EASY("쉬운 해설"),
@@ -58,6 +64,9 @@ data class GoodsUi(
     val audioGuideUrl: String? = null,
     val audioGuideScript: String? = null,
     val audioGuideDurationMs: Int? = null,
+    val sourceUrl: String? = null,
+    val category: String? = null,
+    val soldOut: Boolean = false,
 )
 
 data class CartItemUi(val goods: GoodsUi, val quantity: Int)
@@ -76,3 +85,4 @@ data class AudioGuideUi(
     val audioUrl: String,
     val durationMs: Int? = null,
 )
+

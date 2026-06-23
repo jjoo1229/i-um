@@ -1,5 +1,10 @@
 package com.ium.app.ui.screens
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,7 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.Close
@@ -49,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +62,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.data.GoodsUi
+import com.ium.app.data.IumApiClient
 import com.ium.app.navigation.Screen
 import com.ium.app.theme.IumBackground
 import com.ium.app.theme.IumBrand
@@ -81,18 +89,40 @@ import com.ium.app.ui.components.IumDetailTopBar
 import com.ium.app.ui.components.IumInfoBanner
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit, onLoginRequired: () -> Unit) {
+fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
     var selectedGoods by remember { mutableStateOf<GoodsUi?>(null) }
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var isGoodsLoading by remember { mutableStateOf(!repository.hasRemoteGoods()) }
+    val apiClient = remember { IumApiClient() }
+
+    LaunchedEffect(Unit) {
+        isGoodsLoading = !repository.hasRemoteGoods()
+        runCatching {
+            withContext(Dispatchers.IO) { apiClient.fetchGoods() }
+        }.onSuccess { remoteGoods ->
+            repository.replaceRemoteGoods(remoteGoods)
+        }
+        isGoodsLoading = false
+    }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
+            val goodsItems = if (isGoodsLoading) emptyList() else repository.goods
+            val categories = goodsItems
+                .mapNotNull { it.category?.trim()?.takeIf(String::isNotBlank) }
+                .distinct()
+            val visibleGoods = selectedCategory?.let { category ->
+                goodsItems.filter { it.category?.trim() == category }
+            } ?: goodsItems
+
             GoodsTopBar(
                 likedCount = repository.likedGoods().size,
                 cartCount = repository.cartItems().sumOf { it.quantity },
-                onBack = { onNavigate(Screen.Home.route) },
                 onLiked = { onNavigate(Screen.LikedGoods.route) },
                 onCart = { onNavigate(Screen.Cart.route) },
             )
@@ -103,59 +133,31 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit, onL
                 verticalArrangement = Arrangement.spacedBy(34.dp),
             ) {
                 item(span = { GridItemSpan(2) }) {
-                    IumOutlinedCard {
-                        Column(Modifier.padding(30.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Text("I-um Shop", style = MaterialTheme.typography.labelSmall)
-                            Text("오늘 본 작품에서 이어진 굿즈", style = MaterialTheme.typography.displayLarge)
-                            Text(
-                                "NFC로 만난 작품과 분위기, 색감, 소재를 기준으로 전시장에서 예약할 수 있는 굿즈를 모았습니다.",
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        }
+                    if (isGoodsLoading) {
+                        GoodsCategorySkeleton()
+                    } else if (categories.isNotEmpty()) {
+                        GoodsCategoryChips(
+                            categories = categories,
+                            selectedCategory = selectedCategory,
+                            onSelect = { category ->
+                                selectedCategory = if (selectedCategory == category) null else category
+                            },
+                        )
                     }
                 }
-                item(span = { GridItemSpan(2) }) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(IumBrandSoft.copy(alpha = 0.55f))
-                            .border(1.dp, IumBorderSubtle, RoundedCornerShape(8.dp))
-                            .padding(20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Icon(Icons.Default.FavoriteBorder, contentDescription = null, tint = IumBrand, modifier = Modifier.size(28.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Text(
-                                "하트로 관심 굿즈를 표시해둘 수 있어요. 계정에 찜 목록을 저장하거나 구매 예약할 때 로그인을 안내합니다.",
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(IumSurface)
-                                    .clickable { onNavigate(Screen.LikedGoods.route) }
-                                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Default.FavoriteBorder, contentDescription = null, tint = IumBrand, modifier = Modifier.size(18.dp))
-                                Text("찜 목록 보기", style = MaterialTheme.typography.labelLarge, color = IumBrand)
-                            }
-                        }
+                if (isGoodsLoading) {
+                    items(6) {
+                        GoodsGridSkeletonCard()
                     }
-                }
-                item(span = { GridItemSpan(2) }) {
-                    GoodsFilterChips()
-                }
-                items(repository.goods) { goods ->
-                    GoodsGridCard(
-                        goods = goods,
-                        repository = repository,
-                        onCardClick = { onNavigate(Screen.GoodsDetail.route(goods.id)) },
-                        onAddClick = { selectedGoods = goods },
-                    )
+                } else {
+                    items(visibleGoods) { goods ->
+                        GoodsGridCard(
+                            goods = goods,
+                            repository = repository,
+                            onCardClick = { onNavigate(Screen.GoodsDetail.route(goods.id)) },
+                            onAddClick = { selectedGoods = goods },
+                        )
+                    }
                 }
             }
         }
@@ -167,7 +169,7 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit, onL
                 onConfirm = { quantity ->
                     repeat(quantity) { repository.addCart(goods.id) }
                     selectedGoods = null
-                    if (!repository.isLoggedIn) onLoginRequired() else onNavigate(Screen.Cart.route)
+                    onNavigate(Screen.Cart.route)
                 },
             )
         }
@@ -178,7 +180,6 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit, onL
 private fun GoodsTopBar(
     likedCount: Int,
     cartCount: Int,
-    onBack: () -> Unit,
     onLiked: () -> Unit,
     onCart: () -> Unit,
 ) {
@@ -191,9 +192,6 @@ private fun GoodsTopBar(
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로", tint = IumBrand)
-                }
                 Column(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -246,16 +244,19 @@ private fun BadgeIconButton(count: Int, onClick: () -> Unit, icon: @Composable (
 }
 
 @Composable
-private fun GoodsFilterChips() {
-    val filters = listOf("전체", "수련", "빛과 색채", "픽업 가능")
+private fun GoodsCategoryChips(
+    categories: List<String>,
+    selectedCategory: String?,
+    onSelect: (String) -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        filters.forEachIndexed { index, label ->
-            val selected = index == 0
+        categories.forEach { category ->
+            val selected = selectedCategory == category
             Box(
                 modifier = Modifier
                     .height(48.dp)
@@ -264,11 +265,12 @@ private fun GoodsFilterChips() {
                     .then(
                         if (selected) Modifier else Modifier.border(1.dp, IumBorderSubtle, RoundedCornerShape(50)),
                     )
+                    .clickable { onSelect(category) }
                     .padding(horizontal = 22.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    label,
+                    category,
                     style = MaterialTheme.typography.labelLarge,
                     color = if (selected) Color.White else IumTextSecondary,
                 )
@@ -278,13 +280,56 @@ private fun GoodsFilterChips() {
 }
 
 @Composable
+private fun GoodsCategorySkeleton() {
+    val shimmerBrush = rememberSkeletonBrush()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        repeat(3) {
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .width(96.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(shimmerBrush),
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberSkeletonBrush(): Brush {
+    val transition = rememberInfiniteTransition(label = "goodsSkeleton")
+    val translate by transition.animateFloat(
+        initialValue = -350f,
+        targetValue = 900f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "goodsSkeletonTranslate",
+    )
+    return Brush.linearGradient(
+        colors = listOf(
+            IumSurfaceMuted,
+            IumSurfaceMuted.copy(alpha = 0.45f),
+            IumSurfaceMuted,
+        ),
+        start = Offset(translate, 0f),
+        end = Offset(translate + 350f, 350f),
+    )
+}
+
+@Composable
 private fun GoodsGridCard(
     goods: GoodsUi,
     repository: DemoIumRepository,
     onCardClick: () -> Unit,
     onAddClick: () -> Unit,
 ) {
-    val artwork = repository.artwork(goods.artworkId)
     Column {
         Box {
             Box(
@@ -304,30 +349,22 @@ private fun GoodsGridCard(
                     .clickable(onClick = onCardClick),
                 contentScale = ContentScale.Crop,
             )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(10.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.88f))
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                ) {
-                    Text(artwork.title, style = MaterialTheme.typography.labelSmall, color = IumBrand)
-                }
             }
-            IconButton(
-                onClick = { repository.toggleLike(goods.id) },
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(12.dp)
-                    .size(52.dp)
+                    .padding(7.dp)
+                    .size(24.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.92f)),
+                    .background(Color.White.copy(alpha = 0.94f))
+                    .clickable { repository.toggleLike(goods.id) },
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     if (repository.isLiked(goods.id)) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     contentDescription = "찜",
                     tint = if (repository.isLiked(goods.id)) IumBrand else IumTextTertiary,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
@@ -339,7 +376,6 @@ private fun GoodsGridCard(
                 maxLines = 2,
                 modifier = Modifier.clickable(onClick = onCardClick),
             )
-            Text("추천 출처: ${goods.reason}", style = MaterialTheme.typography.bodyMedium, color = IumTextTertiary, maxLines = 2)
             Text(formatWon(goods.price), style = MaterialTheme.typography.titleMedium, color = IumBrand)
             Row(
                 modifier = Modifier
@@ -355,6 +391,52 @@ private fun GoodsGridCard(
                 Spacer(Modifier.width(8.dp))
                 Text("장바구니 담기", style = MaterialTheme.typography.labelLarge, color = Color.White)
             }
+        }
+    }
+}
+
+@Composable
+private fun GoodsGridSkeletonCard() {
+    val shimmerBrush = rememberSkeletonBrush()
+    Column {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(shimmerBrush),
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(7.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.82f)),
+            )
+        }
+        Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(20.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(shimmerBrush),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.58f)
+                    .height(20.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(shimmerBrush),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(shimmerBrush),
+            )
         }
     }
 }
@@ -494,7 +576,6 @@ fun GoodsDetailScreen(
     onNavigate: (String) -> Unit,
 ) {
     val goods = repository.goods(goodsId)
-    val artwork = repository.artwork(goods.artworkId)
     val cartCount = repository.cartItems().sumOf { it.quantity }
 
     Column(Modifier.fillMaxSize()) {
@@ -547,46 +628,14 @@ fun GoodsDetailScreen(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        DetailPill("수련 추천", selected = true)
-                        DetailPill("픽업 가능", selected = false)
-                        DetailPill("배송 가능", selected = false)
+                    goods.category?.let { category ->
+                        Text(category, style = MaterialTheme.typography.bodyLarge, color = IumTextTertiary)
                     }
                     Text(goods.name, style = MaterialTheme.typography.displayLarge)
-                    Text(
-                        "${artwork.title}의 물빛 색감과 붓질을 은은한 실크 패턴으로 옮긴 뮤지엄 한정 굿즈입니다.",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
                     Text(formatWon(goods.price), style = MaterialTheme.typography.displayLarge)
                 }
             }
-            item {
-                IumOutlinedCard(modifier = Modifier.padding(horizontal = 24.dp)) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("이 작품에서 추천됐어요", style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AsyncImage(
-                                model = artwork.imageUrl,
-                                contentDescription = artwork.title,
-                                modifier = Modifier
-                                    .size(76.dp)
-                                    .clip(RoundedCornerShape(6.dp)),
-                                contentScale = ContentScale.Crop,
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(artwork.title, style = MaterialTheme.typography.labelLarge, color = IumBrand)
-                                Text("${artwork.artist}, ${artwork.year} · 물빛 색감과 연못 모티프", style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    "작품 상세 보기",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = IumBrand,
-                                    modifier = Modifier.clickable { onNavigate(Screen.Artwork.route(artwork.id)) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            if (false) {
             item {
                 Column(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
@@ -623,6 +672,7 @@ fun GoodsDetailScreen(
                         )
                     }
                 }
+            }
             }
         }
         Surface(color = IumBackground, shadowElevation = 8.dp) {
