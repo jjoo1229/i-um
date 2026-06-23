@@ -37,12 +37,17 @@ import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -227,7 +232,9 @@ private fun MyPageHeader(cartCount: Int, onCart: () -> Unit, onSettings: () -> U
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(repository: DemoIumRepository, onBack: () -> Unit) {
+    var showLogoutDialog by remember { mutableStateOf(false) }
+
     Column(Modifier.fillMaxSize()) {
         IumDetailTopBar(title = "설정", onBack = onBack)
         LazyColumn(contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -240,22 +247,75 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
+            if (repository.isLoggedIn) {
+                item {
+                    IumOutlinedCard {
+                        SettingsRow(
+                            title = "로그아웃",
+                            showDivider = false,
+                            color = IumError,
+                            onClick = { showLogoutDialog = true },
+                        )
+                    }
+                }
+            }
         }
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("로그아웃", style = MaterialTheme.typography.titleLarge) },
+            text = { Text("로그아웃 하시겠습니까?", style = MaterialTheme.typography.bodyMedium) },
+            dismissButton = {
+                Text(
+                    "취소",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = IumTextSecondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { showLogoutDialog = false }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            },
+            confirmButton = {
+                Text(
+                    "확인",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = IumBrand,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            showLogoutDialog = false
+                            repository.logout()
+                            onBack()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            },
+        )
     }
 }
 
 @Composable
-private fun SettingsRow(title: String, trailing: String? = null, showDivider: Boolean = true) {
+private fun SettingsRow(
+    title: String,
+    trailing: String? = null,
+    showDivider: Boolean = true,
+    color: Color = IumTextPrimary,
+    onClick: (() -> Unit)? = null,
+) {
     Column {
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(52.dp)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(title, style = MaterialTheme.typography.labelLarge)
+            Text(title, style = MaterialTheme.typography.labelLarge, color = color)
             if (trailing != null) {
                 Text(trailing, style = MaterialTheme.typography.bodyMedium, color = IumTextTertiary)
             } else {

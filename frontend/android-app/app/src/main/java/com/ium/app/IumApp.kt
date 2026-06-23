@@ -291,7 +291,10 @@ fun IumApp(initialArtworkId: String?) {
                         )
                     }
                     composable(Screen.Settings.route) {
-                        SettingsScreen(onBack = { navController.popBackStack() })
+                        SettingsScreen(
+                            repository = repository,
+                            onBack = { navController.popBackStack() },
+                        )
                     }
                 }
             }
