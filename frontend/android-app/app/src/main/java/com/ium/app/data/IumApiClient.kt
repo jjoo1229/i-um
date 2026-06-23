@@ -7,76 +7,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class IumApiClient(
-    private val baseUrls: List<String> = listOf(
-        BuildConfig.IUM_API_BASE_URL,
-        "http://192.168.33.118:8080",
-        "http://10.11.179.98:8080",
-        "http://10.0.2.2:8080",
-        "http://10.0.3.2:8080",
-        "http://127.0.0.1:8080",
-    ).map { it.trim().trimEnd('/') }
-        .filter { it.isNotBlank() }
-        .distinct(),
+    private val baseUrl: String = BuildConfig.IUM_API_BASE_URL.trim().trimEnd('/'),
 ) {
-    fun fetchArtworks(): List<ArtworkUi> {
-        var lastError: Throwable? = null
-        baseUrls.forEach { baseUrl ->
-            runCatching {
-                return fetchArtworks(baseUrl)
-            }.onFailure { error ->
-                lastError = error
-            }
-        }
-        throw IllegalStateException(lastError?.message ?: "API 서버에 연결하지 못했습니다.")
-    }
+    fun fetchArtworks(): List<ArtworkUi> = fetchArtworks(baseUrl)
 
-    fun fetchCurrentExhibitions(): List<ExhibitionUi> {
-        var lastError: Throwable? = null
-        baseUrls.forEach { baseUrl ->
-            runCatching {
-                return fetchCurrentExhibitions(baseUrl)
-            }.onFailure { error ->
-                lastError = error
-            }
-        }
-        throw IllegalStateException(lastError?.message ?: "현재 전시 목록을 가져오지 못했습니다.")
-    }
+    fun fetchCurrentExhibitions(): List<ExhibitionUi> = fetchCurrentExhibitions(baseUrl)
 
-    fun fetchCurrentExhibition(): ExhibitionUi {
-        var lastError: Throwable? = null
-        baseUrls.forEach { baseUrl ->
-            runCatching {
-                return fetchCurrentExhibition(baseUrl)
-            }.onFailure { error ->
-                lastError = error
-            }
-        }
-        throw IllegalStateException(lastError?.message ?: "현재 전시 정보를 가져오지 못했습니다.")
-    }
+    fun fetchCurrentExhibition(): ExhibitionUi = fetchCurrentExhibition(baseUrl)
 
-    fun fetchAudioGuide(artworkId: String, mode: ExplanationMode = ExplanationMode.EASY): AudioGuideUi {
-        var lastError: Throwable? = null
-        baseUrls.forEach { baseUrl ->
-            runCatching {
-                return fetchAudioGuide(baseUrl, artworkId, mode)
-            }.onFailure { error ->
-                lastError = error
-            }
-        }
-        throw IllegalStateException(lastError?.message ?: "사전 생성 음성 도슨트를 찾지 못했습니다.")
-    }
+    fun fetchAudioGuide(artworkId: String, mode: ExplanationMode = ExplanationMode.EASY): AudioGuideUi =
+        fetchAudioGuide(baseUrl, artworkId, mode)
 
-    fun fetchGoods(): List<GoodsUi> {
-        var lastError: Throwable? = null
-        baseUrls.forEach { baseUrl ->
-            runCatching {
-                return fetchGoods(baseUrl)
-            }.onFailure { error ->
-                lastError = error
-            }
-        }
-        throw IllegalStateException(lastError?.message ?: "API goods server is not reachable")
-    }
+    fun fetchGoods(): List<GoodsUi> = fetchGoods(baseUrl)
 
     private fun fetchCurrentExhibitions(baseUrl: String): List<ExhibitionUi> {
         val connection = URL("$baseUrl/api/exhibitions?status=CURRENT").openConnection() as HttpURLConnection
@@ -285,3 +227,5 @@ class IumApiClient(
         return value.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
     }
 }
+
+
