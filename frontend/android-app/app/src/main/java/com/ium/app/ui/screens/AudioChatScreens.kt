@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -60,7 +61,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.ium.app.ai.docent.LocalDocentAi
 import com.ium.app.data.ChatMessageUi
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.data.ExplanationMode
@@ -574,69 +574,81 @@ fun AiChatScreen(repository: DemoIumRepository, artworkId: String, modeName: Str
     val mode = remember(modeName) {
         ExplanationMode.entries.firstOrNull { it.name == modeName } ?: ExplanationMode.EASY
     }
-    val context = LocalContext.current
-    val localDocentAi = remember { LocalDocentAi(context) }
+    val apiClient = remember { IumApiClient() }
     val coroutineScope = rememberCoroutineScope()
     val chatItems = remember {
+        val cachedQuestions = repository.cachedSuggestedQuestions(artworkId, mode)
         mutableStateListOf(
             ChatItem.Message(ChatMessageUi("assistant", "안녕하세요. '${artwork.title}'에 대해 ${mode.label} 스타일로 답변해 드릴게요.")),
-            ChatItem.Suggestions(
-                questions = conversationSuggestions(
-                    baseQuestions = repository.suggestedQuestions(artworkId),
-                    askedQuestions = emptySet(),
-                    lastUserQuestion = null,
-                ),
-            ),
+            if (cachedQuestions.isNullOrEmpty()) {
+                ChatItem.SuggestionLoading()
+            } else {
+                ChatItem.Suggestions(questions = cachedQuestions)
+            },
         )
     }
     var input by remember { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
+    var hasAskedQuestion by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    LaunchedEffect(artwork.id, mode) {
+        val cachedQuestions = repository.cachedSuggestedQuestions(artwork.id, mode)
+        if (!cachedQuestions.isNullOrEmpty()) {
+            chatItems.removeAll { it is ChatItem.SuggestionLoading }
+            if (chatItems.none { it is ChatItem.Suggestions }) {
+                chatItems.add(ChatItem.Suggestions(questions = cachedQuestions))
+            }
+            return@LaunchedEffect
+        }
+
+        val questions = runCatching {
+            withContext(Dispatchers.IO) { apiClient.fetchSuggestedQuestions(artwork.id, mode).questions }
+        }.getOrElse {
+            conversationSuggestions(
+                baseQuestions = repository.suggestedQuestions(artworkId),
+                askedQuestions = emptySet(),
+                lastUserQuestion = null,
+            )
+        }
+        if (!hasAskedQuestion) {
+            chatItems.removeAll { it is ChatItem.SuggestionLoading }
+            if (questions.isNotEmpty()) {
+                repository.cacheSuggestedQuestions(artwork.id, mode, questions)
+                chatItems.add(ChatItem.Suggestions(questions = questions))
+            }
+        }
+    }
 
     fun messageHistory(): List<ChatMessageUi> =
         chatItems.filterIsInstance<ChatItem.Message>().map { it.message }
-
-    fun askedQuestions(): Set<String> =
-        messageHistory().filter { it.role == "user" }.map { it.text }.toSet()
 
     fun ask(question: String) {
         val trimmed = question.trim()
         if (trimmed.isBlank() || isGenerating) return
 
-        val history = messageHistory()
+        hasAskedQuestion = true
+        chatItems.removeAll { it is ChatItem.SuggestionLoading }
         chatItems.add(ChatItem.Message(ChatMessageUi("user", trimmed)))
+        val answerLoading = ChatItem.AnswerLoading()
+        chatItems.add(answerLoading)
         isGenerating = true
 
         coroutineScope.launch {
             runCatching {
-                localDocentAi.answer(
-                    artwork = artwork,
-                    question = trimmed,
-                    history = history,
-                    mode = mode,
-                )
+                withContext(Dispatchers.IO) { apiClient.askAiDocent(artwork.id, trimmed, mode).answer }
             }.onSuccess { answer ->
+                chatItems.removeAll { it.id == answerLoading.id }
                 chatItems.add(ChatItem.Message(ChatMessageUi("assistant", answer)))
-                val nextSuggestions = conversationSuggestions(
-                    baseQuestions = repository.suggestedQuestions(artworkId),
-                    askedQuestions = askedQuestions(),
-                    lastUserQuestion = trimmed,
-                )
-                if (nextSuggestions.isNotEmpty()) {
-                    chatItems.add(ChatItem.Suggestions(questions = nextSuggestions))
-                }
             }.onFailure { throwable ->
-                val diagnostic = localDocentAi.modelStatus()
+                chatItems.removeAll { it.id == answerLoading.id }
                 chatItems.add(
                     ChatItem.Message(
                         ChatMessageUi(
                             "assistant",
                             """
-                        로컬 AI 엔진을 초기화하지 못했습니다.
-                        ${throwable.message ?: "모델 파일과 기기 상태를 확인해 주세요."}
-
-                        모델 상태:
-                        $diagnostic
+                        Gemini AI 응답을 생성하지 못했습니다.
+                        ${throwable.message ?: "네트워크와 API 키 설정을 확인해 주세요."}
                         """.trimIndent(),
                         ),
                     ),
@@ -678,16 +690,20 @@ fun AiChatScreen(repository: DemoIumRepository, artworkId: String, modeName: Str
                             },
                         )
                     }
+                    is ChatItem.AnswerLoading -> {
+                        LoadingBubble(
+                            text = "Gemini AI 답변을 생성하는 중입니다",
+                            alignment = Alignment.CenterStart,
+                        )
+                    }
+                    is ChatItem.SuggestionLoading -> {
+                        LoadingBubble(
+                            text = "추천 질문을 생성하는 중입니다",
+                            alignment = Alignment.CenterEnd,
+                        )
+                    }
                 }
             }
-        }
-        if (isGenerating) {
-            Text(
-                "기기에서 AI 답변을 생성하는 중입니다.",
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.labelSmall,
-                color = IumTextSecondary,
-            )
         }
         Row(
             Modifier
@@ -763,6 +779,39 @@ private fun SuggestionQuestionGroup(
     }
 }
 
+@Composable
+private fun LoadingBubble(text: String, alignment: Alignment) {
+    var dotCount by remember { mutableStateOf(1) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(420)
+            dotCount = if (dotCount == 3) 1 else dotCount + 1
+        }
+    }
+    Box(Modifier.fillMaxWidth(), contentAlignment = alignment) {
+        IumOutlinedCard {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .width(42.dp)
+                        .height(3.dp),
+                    color = IumBrand,
+                    trackColor = IumSurfaceMuted,
+                )
+                Text(
+                    text + ".".repeat(dotCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = IumTextSecondary,
+                )
+            }
+        }
+    }
+}
+
 private sealed class ChatItem(open val id: String) {
     data class Message(
         val message: ChatMessageUi,
@@ -772,6 +821,14 @@ private sealed class ChatItem(open val id: String) {
     data class Suggestions(
         val questions: List<String>,
         val selectedQuestion: String? = null,
+        override val id: String = UUID.randomUUID().toString(),
+    ) : ChatItem(id)
+
+    data class AnswerLoading(
+        override val id: String = UUID.randomUUID().toString(),
+    ) : ChatItem(id)
+
+    data class SuggestionLoading(
         override val id: String = UUID.randomUUID().toString(),
     ) : ChatItem(id)
 }

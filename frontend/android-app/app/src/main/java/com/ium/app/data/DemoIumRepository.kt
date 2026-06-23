@@ -13,6 +13,8 @@ object DemoImages {
         "https://lh3.googleusercontent.com/aida-public/AB6AXuClnmuzrB1PWDTEUNqtzSmFcCjhyfZKQN0j7ggI78lh2Nq5CmsU804DTLWKhm7ZeNq8pGuX2OGKCN7It9aNQGweyyQG4NUiHiYWkIMyog9f7y1DffzV6vXPkAFciLmTL9X_VKDBKlBd8VaaG3B4ep1w0bYK3Ucb5LnHP3CEAwIaVSLxIX2UkaLDer7k_FhOta_XNS94l4PCx1VAc7NEoeRu0wtjWfqm7z6Yxe5doJ1rpwGN0dqG6L2Gvb0k81yTIeiiwB80BH2nQ76a"
     const val LOGIN_HERO =
         "https://lh3.googleusercontent.com/aida-public/AB6AXuBGmxotLwLNn3dYht4XXtOvfSRTELiyvpvyy-Ds7T2msDxQi4pwEjvMFUZACBfCbNpccvJbu-zq0dh4nrRMCO59rvxcie-PAlHPc6QEo_mnqBwESCaNfl9hSiLAkZQzaVkgB-hixFOC9s3gUbEuhBWwwk35_DlM7SMwbll3-_9UDvY4zMjvlTRrxEXZlCnDedWB2Pk5_Q9pHMxHInrx2fFtGYWjYQqCkwlMXgQr3dvwnybwchtA4ozs88TsIALxB-dfaUg7ZwNsRsVG"
+    const val PENSIVE_BODHISATTVA =
+        "https://www.museum.go.kr/upload/content/content_2021111616381156707.jpg"
 }
 
 class DemoIumRepository {
@@ -41,15 +43,15 @@ class DemoIumRepository {
 
     val featuredArtworks = listOf(
         ArtworkUi(
-            id = "water-lilies",
-            title = "수련",
-            titleEn = "Water Lilies",
-            artist = "Claude Monet",
-            year = "1916",
-            material = "캔버스에 유채",
-            location = "2관 3실",
-            summary = "모네는 지베르니 정원의 연못을 반복해서 그리며 물 위에 비친 빛과 색의 변화를 탐구했습니다.",
-            imageUrl = DemoImages.WATER_LILIES,
+            id = "pensive-bodhisattva",
+            title = "금동 반가사유상",
+            titleEn = "Pensive Bodhisattva",
+            artist = "작자 미상",
+            year = "삼국시대",
+            material = "금동",
+            location = "사유의 방",
+            summary = "한쪽 다리를 올리고 깊은 생각에 잠긴 자세로, 삼국시대 불교 조각의 정수를 보여주는 대표 작품입니다.",
+            imageUrl = DemoImages.PENSIVE_BODHISATTVA,
         ),
         ArtworkUi(
             id = "mont-sainte-victoire",
@@ -76,6 +78,9 @@ class DemoIumRepository {
     private val remoteArtworks = mutableStateListOf<ArtworkUi>()
     private val remoteExhibitions = mutableStateListOf<ExhibitionUi>()
     private val remoteGoods = mutableStateListOf<GoodsUi>()
+    private val relatedGoodsByArtwork = mutableStateMapOf<String, List<GoodsUi>>()
+    private val aiExplanations = mutableStateMapOf<String, String>()
+    private val aiSuggestedQuestions = mutableStateMapOf<String, List<String>>()
 
     val goods: List<GoodsUi>
         get() = remoteGoods
@@ -108,7 +113,12 @@ class DemoIumRepository {
     fun homeExhibitions(): List<ExhibitionUi> = remoteExhibitions.ifEmpty { listOf(currentExhibition) }
     fun artworks(): List<ArtworkUi> = if (remoteArtworks.isNotEmpty()) remoteArtworks else featuredArtworks
 
-    fun featuredArtwork(): ArtworkUi = artworks().first()
+    fun featuredArtwork(): ArtworkUi =
+        artworks().firstOrNull { artwork ->
+            artwork.title.contains("금동") && artwork.title.contains("반가사유상")
+        } ?: artworks().firstOrNull { artwork ->
+            artwork.title.contains("반가사유상") || artwork.titleEn.contains("Pensive", ignoreCase = true)
+        } ?: featuredArtworks.first()
 
     fun hasRemoteArtworks(): Boolean = remoteArtworks.isNotEmpty()
 
@@ -142,10 +152,17 @@ class DemoIumRepository {
             featuredArtworks.firstOrNull { it.id == id } ?: featuredArtworks.first()
         }
 
-    fun goodsForArtwork(artworkId: String): List<GoodsUi> = goods.filter { it.artworkId == artworkId }
+    fun cacheGoodsForArtwork(artworkId: String, goods: List<GoodsUi>) {
+        relatedGoodsByArtwork[artworkId] = goods.map { it.copy(artworkId = artworkId) }
+    }
+
+    fun goodsForArtwork(artworkId: String): List<GoodsUi> =
+        relatedGoodsByArtwork[artworkId] ?: goods.filter { it.artworkId == artworkId }
 
     fun goods(id: String): GoodsUi =
-        goods.firstOrNull { it.id == id } ?: GoodsUi(
+        goods.firstOrNull { it.id == id }
+            ?: relatedGoodsByArtwork.values.flatten().firstOrNull { it.id == id }
+            ?: GoodsUi(
             id = id,
             name = "상품 정보를 불러오는 중",
             price = 0,
@@ -206,6 +223,28 @@ class DemoIumRepository {
                 "${artwork.title} is held by ${artwork.location}. ${artwork.summary}"
         }
     }
+
+    fun cachedAiExplanation(artworkId: String, mode: ExplanationMode): String? =
+        aiExplanations[aiCacheKey(artworkId, mode)]
+
+    fun cacheAiExplanation(artworkId: String, mode: ExplanationMode, content: String) {
+        val trimmed = content.trim()
+        if (trimmed.isNotBlank()) {
+            aiExplanations[aiCacheKey(artworkId, mode)] = trimmed
+        }
+    }
+
+    fun cachedSuggestedQuestions(artworkId: String, mode: ExplanationMode): List<String>? =
+        aiSuggestedQuestions[aiCacheKey(artworkId, mode)]
+
+    fun cacheSuggestedQuestions(artworkId: String, mode: ExplanationMode, questions: List<String>) {
+        val cleanQuestions = questions.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(3)
+        if (cleanQuestions.isNotEmpty()) {
+            aiSuggestedQuestions[aiCacheKey(artworkId, mode)] = cleanQuestions
+        }
+    }
+
+    private fun aiCacheKey(artworkId: String, mode: ExplanationMode): String = "$artworkId:${mode.name}"
 
     fun suggestedQuestions(artworkId: String): List<String> {
         val artwork = artwork(artworkId)
@@ -355,9 +394,6 @@ class DemoIumRepository {
         guestViewingRecords.clear()
     }
 }
-
-
-
 
 
 

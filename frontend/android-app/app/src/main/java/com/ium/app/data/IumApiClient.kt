@@ -18,6 +18,15 @@ class IumApiClient(
     fun fetchAudioGuide(artworkId: String, mode: ExplanationMode = ExplanationMode.EASY): AudioGuideUi =
         fetchAudioGuide(baseUrl, artworkId, mode)
 
+    fun fetchAiExplanation(artworkId: String, mode: ExplanationMode): AiExplanationUi =
+        fetchAiExplanation(baseUrl, artworkId, mode)
+
+    fun fetchSuggestedQuestions(artworkId: String, mode: ExplanationMode): SuggestedQuestionsUi =
+        fetchSuggestedQuestions(baseUrl, artworkId, mode)
+
+    fun askAiDocent(artworkId: String, question: String, mode: ExplanationMode): AiChatAnswerUi =
+        askAiDocent(baseUrl, artworkId, question, mode)
+
     fun fetchGoods(): List<GoodsUi> = fetchGoods(baseUrl)
 
     fun fetchGoodsForArtwork(artworkId: String): List<GoodsUi> = fetchGoodsForArtwork(baseUrl, artworkId)
@@ -86,6 +95,65 @@ class IumApiClient(
                 audioUrl = item.optNullableString("audioUrl") ?: "",
                 durationMs = if (item.has("durationMs") && !item.isNull("durationMs")) item.optInt("durationMs") else null,
             )
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun fetchAiExplanation(baseUrl: String, artworkId: String, mode: ExplanationMode): AiExplanationUi {
+        val item = postJson(
+            url = "$baseUrl/api/ai/artworks/$artworkId/explanations",
+            body = JSONObject().put("mode", mode.name),
+            label = "AI explanation",
+        )
+        return AiExplanationUi(content = item.optNullableString("content") ?: "")
+    }
+
+    private fun fetchSuggestedQuestions(baseUrl: String, artworkId: String, mode: ExplanationMode): SuggestedQuestionsUi {
+        val item = postJson(
+            url = "$baseUrl/api/ai/artworks/$artworkId/suggested-questions",
+            body = JSONObject().put("mode", mode.name),
+            label = "AI suggested questions",
+        )
+        val array = item.optJSONArray("questions") ?: JSONArray()
+        return SuggestedQuestionsUi(
+            questions = List(array.length()) { index -> array.optString(index).trim() }
+                .filter { it.isNotBlank() },
+        )
+    }
+
+    private fun askAiDocent(baseUrl: String, artworkId: String, question: String, mode: ExplanationMode): AiChatAnswerUi {
+        val item = postJson(
+            url = "$baseUrl/api/ai/artworks/$artworkId/chat",
+            body = JSONObject()
+                .put("question", question)
+                .put("mode", mode.name),
+            label = "AI chat",
+        )
+        return AiChatAnswerUi(answer = item.optNullableString("answer") ?: "")
+    }
+
+    private fun postJson(url: String, body: JSONObject, label: String): JSONObject {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 30_000
+            connection.doOutput = true
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.outputStream.use { output ->
+                output.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            val status = connection.responseCode
+            val responseBody = if (status in 200..299) {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IllegalStateException("$url $label $status $error")
+            }
+            JSONObject(responseBody)
         } finally {
             connection.disconnect()
         }
@@ -249,8 +317,6 @@ class IumApiClient(
         return value.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
     }
 }
-
-
 
 
 

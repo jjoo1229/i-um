@@ -32,6 +32,11 @@ server:
 
 app:
   public-base-url: ${APP_PUBLIC_BASE_URL:http://192.168.33.118:8080}
+  ai:
+    gms:
+      base-url: ${GMS_BASE_URL:https://gms.ssafy.io/gmsapi/generativelanguage.googleapis.com}
+      api-key: ${GMS_KEY:}
+      model: ${GMS_MODEL:gemini-3.5-flash}
   auth:
     google-client-id: ${GOOGLE_CLIENT_ID:}
     session-secret: ${APP_SESSION_SECRET:dev-session-secret-change-me}
@@ -46,4 +51,3 @@ app:
   tts:
     qwen:
       base-url: ${QWEN_TTS_BASE_URL:http://127.0.0.1:8766}
-

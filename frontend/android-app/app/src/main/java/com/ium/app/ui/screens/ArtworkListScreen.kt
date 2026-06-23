@@ -34,7 +34,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImagePainter
 import coil.compose.SubcomposeAsyncImage
@@ -211,12 +210,6 @@ private fun ArtworkListCard(
                     Text(artwork.title, style = MaterialTheme.typography.displayMedium, color = IumTextPrimary)
                     Text(artwork.titleEn, style = MaterialTheme.typography.bodyMedium, color = IumTextSecondary)
                 }
-                Text(
-                    "${artwork.year} · ${artwork.material}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = IumTextPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                )
                 Text(
                     artwork.summary,
                     style = MaterialTheme.typography.bodyMedium,

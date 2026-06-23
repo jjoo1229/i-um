@@ -85,9 +85,14 @@ data class ViewingRecordUi(
 data class ChatMessageUi(val role: String, val text: String)
 
 
+data class AiExplanationUi(val content: String)
+
+data class SuggestedQuestionsUi(val questions: List<String>)
+
+data class AiChatAnswerUi(val answer: String)
+
 data class AudioGuideUi(
     val script: String,
     val audioUrl: String,
     val durationMs: Int? = null,
 )
-

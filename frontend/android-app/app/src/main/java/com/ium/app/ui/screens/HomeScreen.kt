@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.ium.app.data.ArtworkUi
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.data.ExhibitionUi
 import com.ium.app.data.GoodsUi
@@ -80,6 +81,8 @@ fun HomeScreen(
     }
     val exhibitionPagerState = rememberPagerState(initialPage = initialExhibitionPage) { exhibitionPageCount }
     val apiClient = remember { IumApiClient() }
+    val featuredArtwork = repository.featuredArtwork()
+    val featuredGoods = repository.goodsForArtwork(featuredArtwork.id)
 
     LaunchedEffect(Unit) {
         runCatching {
@@ -96,6 +99,14 @@ fun HomeScreen(
             withContext(Dispatchers.IO) { apiClient.fetchGoods() }
         }.onSuccess { remoteGoods ->
             repository.replaceRemoteGoods(remoteGoods)
+        }
+    }
+
+    LaunchedEffect(featuredArtwork.id) {
+        runCatching {
+            withContext(Dispatchers.IO) { apiClient.fetchGoodsForArtwork(featuredArtwork.id) }
+        }.onSuccess { goods ->
+            repository.cacheGoodsForArtwork(featuredArtwork.id, goods)
         }
     }
 
@@ -134,19 +145,19 @@ fun HomeScreen(
                 )
             }
             item {
-                FeaturedArtworkCard(repository, onNavigate)
+                FeaturedArtworkCard(featuredArtwork, onNavigate)
             }
-            if (!repository.hasRemoteArtworks()) {
+            if (featuredGoods.isNotEmpty()) {
                 item {
                     SectionHeader(
-                        title = "작품과 연결된 굿즈",
+                        title = "관련 굿즈",
                         action = "전체 보기",
                         onAction = { onNavigate(Screen.Goods.route) },
-                        modifier = Modifier.padding(top = 24.dp),
+                        modifier = Modifier.padding(top = 24.dp, bottom = 12.dp),
                     )
                 }
                 item {
-                    GoodsRail(repository.goodsForArtwork("water-lilies"), onNavigate)
+                    GoodsRail(featuredGoods, onNavigate)
                 }
             }
             item {
@@ -301,8 +312,7 @@ private fun SectionHeader(
 }
 
 @Composable
-private fun FeaturedArtworkCard(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
-    val artwork = repository.featuredArtwork()
+private fun FeaturedArtworkCard(artwork: ArtworkUi, onNavigate: (String) -> Unit) {
     IumOutlinedCard(
         modifier = Modifier
             .padding(horizontal = 24.dp, vertical = 12.dp)
@@ -327,11 +337,19 @@ private fun FeaturedArtworkCard(repository: DemoIumRepository, onNavigate: (Stri
                     Column(Modifier.weight(1f)) {
                         Text(artwork.title, style = MaterialTheme.typography.displayMedium)
                         Text(
-                            "${artwork.artist}, ${artwork.year} · ${artwork.material}",
+                            artwork.artist,
                             style = MaterialTheme.typography.bodyMedium,
                             color = IumTextSecondary,
                             modifier = Modifier.padding(top = 2.dp),
                         )
+                        if (artwork.material.isNotBlank()) {
+                            Text(
+                                artwork.material,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = IumTextTertiary,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
                     }
                     Box(
                         Modifier
@@ -395,7 +413,7 @@ private fun GoodsRail(goods: List<GoodsUi>, onNavigate: (String) -> Unit) {
             Column(
                 modifier = Modifier
                     .width(190.dp)
-                    .clickable { onNavigate(Screen.Goods.route) },
+                    .clickable { onNavigate(Screen.GoodsDetail.route(item.id)) },
             ) {
                 AsyncImage(
                     model = item.imageUrl,
@@ -414,7 +432,6 @@ private fun GoodsRail(goods: List<GoodsUi>, onNavigate: (String) -> Unit) {
                     maxLines = 2,
                 )
                 Text("${item.price}원", style = MaterialTheme.typography.labelLarge, color = IumBrand)
-                Text("추천 출처: 수련", style = MaterialTheme.typography.labelSmall, color = IumTextTertiary)
             }
         }
     }
