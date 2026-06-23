@@ -1,6 +1,7 @@
-package com.ium.app.ui.screens
+﻿package com.ium.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,8 +33,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +51,7 @@ import com.ium.app.data.ArtworkUi
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.data.ExplanationMode
 import com.ium.app.data.GoodsUi
+import com.ium.app.data.IumApiClient
 import com.ium.app.navigation.Screen
 import com.ium.app.theme.IumBrand
 import com.ium.app.theme.IumBorderSubtle
@@ -58,6 +63,8 @@ import com.ium.app.ui.components.IumChipTabs
 import com.ium.app.ui.components.IumDetailTopBar
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ArtworkDetailScreen(
@@ -68,7 +75,20 @@ fun ArtworkDetailScreen(
     onNavigate: (String) -> Unit,
 ) {
     val artwork = remember(artworkId) { repository.artwork(artworkId) }
+    val apiClient = remember { IumApiClient() }
+    var relatedGoods by remember(artwork.id) { mutableStateOf(repository.goodsForArtwork(artwork.id)) }
     if (fromNfc) repository.tagArtwork(artworkId)
+
+    LaunchedEffect(artwork.id) {
+        relatedGoods = repository.goodsForArtwork(artwork.id)
+        runCatching {
+            withContext(Dispatchers.IO) { apiClient.fetchGoodsForArtwork(artwork.id) }
+        }.onSuccess { goods ->
+            val displayGoods = goods.map { it.copy(artworkId = artwork.id) }
+            repository.upsertRemoteGoods(displayGoods)
+            relatedGoods = displayGoods
+        }
+    }
 
     var tabIndex by remember { mutableIntStateOf(0) }
     val modes = ExplanationMode.entries
@@ -223,19 +243,21 @@ fun ArtworkDetailScreen(
                 }
             }
         }
-        item {
-            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                Text("Museum Goods", style = MaterialTheme.typography.labelSmall)
-                Text("관련 굿즈", style = MaterialTheme.typography.displayMedium)
-                Text(
-                    "작품의 색감과 분위기를 바탕으로 추천했어요.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-                )
+        if (relatedGoods.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                    Text("Museum Goods", style = MaterialTheme.typography.labelSmall)
+                    Text("관련 굿즈", style = MaterialTheme.typography.displayMedium)
+                    Text(
+                        "작품과 연결된 뮤지엄샵 굿즈를 추천해요.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                    )
+                }
             }
-        }
-        items(repository.goodsForArtwork(artwork.id)) { goods ->
-            GoodsRow(goods, repository, onNavigate)
+            item {
+                RelatedGoodsRail(relatedGoods, repository, onNavigate)
+            }
         }
     }
 }
@@ -305,53 +327,56 @@ private fun ArtworkUi.subtitleTitle(): String = hanjaTitle ?: titleEn
 private data class MetadataRow(val label: String, val value: String)
 
 @Composable
-private fun GoodsRow(goods: GoodsUi, repository: DemoIumRepository, onNavigate: (String) -> Unit) {
-    IumOutlinedCard(
-        modifier = Modifier
-            .padding(horizontal = 24.dp, vertical = 6.dp)
-            .fillMaxWidth(),
+private fun RelatedGoodsRail(goodsItems: List<GoodsUi>, repository: DemoIumRepository, onNavigate: (String) -> Unit) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 8.dp),
     ) {
-        Row(
-            Modifier.padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        items(goodsItems) { goods ->
+            RelatedGoodsCard(goods, repository, onNavigate)
+        }
+    }
+}
+
+@Composable
+private fun RelatedGoodsCard(goods: GoodsUi, repository: DemoIumRepository, onNavigate: (String) -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(132.dp)
+            .clickable { onNavigate(Screen.GoodsDetail.route(goods.id)) },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box {
             AsyncImage(
                 model = goods.imageUrl,
                 contentDescription = goods.name,
                 modifier = Modifier
-                    .size(96.dp)
-                    .clip(RoundedCornerShape(6.dp)),
+                    .fillMaxWidth()
+                    .height(132.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, IumBorderSubtle, RoundedCornerShape(8.dp)),
                 contentScale = ContentScale.Crop,
             )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(goods.name, style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
-                Text(goods.reason, style = MaterialTheme.typography.labelSmall, color = IumTextSecondary)
-                Text("${goods.price}원", style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
-            }
             IconButton(
                 onClick = { repository.toggleLike(goods.id) },
                 modifier = Modifier
-                    .size(40.dp)
+                    .align(Alignment.TopEnd)
+                    .padding(5.dp)
+                    .size(28.dp)
                     .clip(CircleShape)
-                    .border(1.dp, IumBorderSubtle, CircleShape),
+//                    .background(Color.White.copy(alpha = 0.9f)),
             ) {
                 Icon(
                     if (repository.isLiked(goods.id)) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     contentDescription = "찜",
                     tint = IumBrand,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(15.dp),
                 )
             }
-            IumPrimaryButton(
-                text = "담기",
-                onClick = {
-                    repository.addCart(goods.id)
-                    onNavigate(Screen.Cart.route)
-                },
-                modifier = Modifier.fillMaxWidth(0.22f),
-                filled = false,
-            )
         }
+        Text(goods.name, style = MaterialTheme.typography.labelLarge, color = IumTextPrimary, maxLines = 2)
+        Text("%,d원".format(goods.price), style = MaterialTheme.typography.labelSmall, color = IumBrand)
     }
 }
+
+

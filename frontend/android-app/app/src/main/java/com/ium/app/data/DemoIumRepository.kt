@@ -121,6 +121,17 @@ class DemoIumRepository {
         remoteGoods.addAll(goods)
     }
 
+    fun upsertRemoteGoods(goods: List<GoodsUi>) {
+        goods.forEach { item ->
+            val index = remoteGoods.indexOfFirst { it.id == item.id }
+            if (index >= 0) {
+                remoteGoods[index] = item
+            } else {
+                remoteGoods.add(item)
+            }
+        }
+    }
+
     fun hasRemoteGoods(): Boolean = remoteGoods.isNotEmpty()
 
     fun artwork(id: String): ArtworkUi =
@@ -276,4 +287,6 @@ class DemoIumRepository {
         guestViewingRecords.clear()
     }
 }
+
+
 
