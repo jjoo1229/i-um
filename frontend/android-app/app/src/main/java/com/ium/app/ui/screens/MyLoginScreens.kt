@@ -135,6 +135,7 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
                             viewingCount = repository.viewingRecords.size,
                             noteCount = 0,
                             likedCount = repository.likedGoods().size,
+                            onLikedClick = { onNavigate(Screen.LikedGoods.route) },
                             modifier = Modifier.padding(top = 20.dp),
                         )
                         if (!repository.isLoggedIn) {
@@ -176,7 +177,20 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
                 }
             }
             item {
-                Text("찜한 굿즈", style = MaterialTheme.typography.displayMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("찜한 굿즈", style = MaterialTheme.typography.displayMedium)
+                    IconButton(onClick = { onNavigate(Screen.LikedGoods.route) }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "찜한 굿즈 더보기",
+                            tint = IumBrand,
+                        )
+                    }
+                }
             }
             item {
                 LikedGoodsPreview(repository = repository, onNavigate = onNavigate)
@@ -346,6 +360,7 @@ private fun StatSummaryRow(
     viewingCount: Int,
     noteCount: Int,
     likedCount: Int,
+    onLikedClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -361,7 +376,13 @@ private fun StatSummaryRow(
         VerticalDivider()
         StatSummaryCell(value = "${noteCount}건", label = "감상 메모", modifier = Modifier.weight(1f))
         VerticalDivider()
-        StatSummaryCell(value = "${likedCount}개", label = "찜한 굿즈", modifier = Modifier.weight(1f))
+        StatSummaryCell(
+            value = "${likedCount}개",
+            label = "찜한 굿즈",
+            modifier = Modifier
+                .weight(1f)
+                .clickable(onClick = onLikedClick),
+        )
     }
 }
 
