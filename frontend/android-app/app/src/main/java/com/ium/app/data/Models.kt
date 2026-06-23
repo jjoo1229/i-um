@@ -14,6 +14,10 @@ data class ExhibitionUi(
     val venue: String,
     val subtitle: String,
     val heroImageUrl: String? = null,
+    val type: String? = null,
+    val status: String? = null,
+    val description: String? = null,
+    val sourceUrl: String? = null,
 )
 
 data class ArtworkUi(

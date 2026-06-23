@@ -86,10 +86,17 @@ fun IumApp(nfcArtworkId: String?) {
                 bottomBar = {
                     if (showBottomBar) {
                         IumBottomBar(currentRoute) { screen ->
-                            navController.navigate(screen.route) {
-                                launchSingleTop = true
-                                popUpTo(Screen.Home.route) { saveState = true }
-                                restoreState = true
+                            if (screen == Screen.Home) {
+                                navController.navigate(Screen.Home.route) {
+                                    launchSingleTop = true
+                                    popUpTo(Screen.Home.route) { inclusive = true }
+                                }
+                            } else {
+                                navController.navigate(screen.route) {
+                                    launchSingleTop = true
+                                    popUpTo(Screen.Home.route) { saveState = true }
+                                    restoreState = true
+                                }
                             }
                         }
                     }

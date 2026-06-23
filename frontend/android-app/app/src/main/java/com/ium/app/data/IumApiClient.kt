@@ -27,6 +27,28 @@ class IumApiClient(
     }
 
 
+    fun fetchCurrentExhibitions(): List<ExhibitionUi> {
+        var lastError: Throwable? = null
+        baseUrls.forEach { baseUrl ->
+            runCatching {
+                return fetchCurrentExhibitions(baseUrl)
+            }.onFailure { error ->
+                lastError = error
+            }
+        }
+        throw IllegalStateException(lastError?.message ?: "현재 전시 목록을 가져오지 못했습니다.")
+    }
+    fun fetchCurrentExhibition(): ExhibitionUi {
+        var lastError: Throwable? = null
+        baseUrls.forEach { baseUrl ->
+            runCatching {
+                return fetchCurrentExhibition(baseUrl)
+            }.onFailure { error ->
+                lastError = error
+            }
+        }
+        throw IllegalStateException(lastError?.message ?: "현재 전시 정보를 가져오지 못했습니다.")
+    }
     fun fetchAudioGuide(artworkId: String, mode: ExplanationMode = ExplanationMode.EASY): AudioGuideUi {
         var lastError: Throwable? = null
         baseUrls.forEach { baseUrl ->
@@ -39,6 +61,47 @@ class IumApiClient(
         throw IllegalStateException(lastError?.message ?: "사전 생성 음성 도슨트를 찾지 못했습니다.")
     }
 
+    private fun fetchCurrentExhibitions(baseUrl: String): List<ExhibitionUi> {
+        val connection = URL("$baseUrl/api/exhibitions?status=CURRENT").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.setRequestProperty("Accept", "application/json")
+
+            val status = connection.responseCode
+            val body = if (status in 200..299) {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IllegalStateException("$baseUrl exhibitions $status $error")
+            }
+            val array = JSONArray(body)
+            List(array.length()) { index -> parseExhibition(array.getJSONObject(index)) }
+        } finally {
+            connection.disconnect()
+        }
+    }
+    private fun fetchCurrentExhibition(baseUrl: String): ExhibitionUi {
+        val connection = URL("$baseUrl/api/exhibitions/current").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.setRequestProperty("Accept", "application/json")
+
+            val status = connection.responseCode
+            val body = if (status in 200..299) {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IllegalStateException("$baseUrl exhibition $status $error")
+            }
+            parseExhibition(JSONObject(body))
+        } finally {
+            connection.disconnect()
+        }
+    }
     private fun fetchAudioGuide(baseUrl: String, artworkId: String, mode: ExplanationMode): AudioGuideUi {
         val connection = URL("$baseUrl/api/artworks/$artworkId/audio-guides/${mode.name}").openConnection() as HttpURLConnection
         return try {
@@ -85,6 +148,29 @@ class IumApiClient(
         }
     }
 
+    private fun parseExhibition(item: JSONObject): ExhibitionUi {
+        val startsOn = item.optNullableString("startsOn")?.replace("-", ".")
+        val endsOn = item.optNullableString("endsOn")?.replace("-", ".")
+        val period = when {
+            startsOn != null && endsOn != null -> "$startsOn - $endsOn"
+            startsOn != null -> startsOn
+            else -> "상설"
+        }
+        return ExhibitionUi(
+            id = item.optNullableString("id").orEmpty(),
+            title = item.optNullableString("title") ?: "전시 정보 준비 중",
+            period = period,
+            venue = item.optNullableString("venue") ?: "국립중앙박물관",
+            subtitle = item.optNullableString("subtitle")
+                ?: item.optNullableString("description")
+                ?: "국립중앙박물관 전시 정보를 불러왔습니다.",
+            heroImageUrl = item.optNullableString("heroImageUrl"),
+            type = item.optNullableString("type"),
+            status = item.optNullableString("status"),
+            description = item.optNullableString("description"),
+            sourceUrl = item.optNullableString("sourceUrl"),
+        )
+    }
     private fun parseArtworks(body: String): List<ArtworkUi> {
         val array = JSONArray(body)
         val jsonItems = List(array.length()) { index -> array.getJSONObject(index) }

@@ -18,13 +18,13 @@ object DemoImages {
 class DemoIumRepository {
     var isLoggedIn by mutableStateOf(false)
 
-    val currentExhibition = ExhibitionUi(
+    var currentExhibition by mutableStateOf(ExhibitionUi(
         id = "impressionism-2024",
         title = "빛의 거장: 모네에서 세잔까지",
         period = "2024.05.01 - 08.31",
         venue = "국립현대미술관",
         subtitle = "인상주의 화가들의 찬란한 빛과 색채의 향연을 작품 앞 AI 도슨트와 함께 만나보세요.",
-    )
+    ))
 
     val featuredArtworks = listOf(
         ArtworkUi(
@@ -61,11 +61,32 @@ class DemoIumRepository {
     private val liked = mutableStateListOf("monet-scarf")
     private val nfcTagged = mutableStateListOf("water-lilies")
     private val remoteArtworks = mutableStateListOf<ArtworkUi>()
+    private val remoteExhibitions = mutableStateListOf<ExhibitionUi>()
     val viewingRecords = mutableStateListOf(
         ViewingRecordUi("water-lilies", "2024.05.12 14:32", false),
         ViewingRecordUi("mont-sainte-victoire", "2024.05.12 15:10", true),
     )
 
+
+    fun replaceCurrentExhibition(exhibition: ExhibitionUi) {
+        currentExhibition = exhibition
+        if (remoteExhibitions.isEmpty()) {
+            remoteExhibitions.add(exhibition)
+        }
+    }
+
+    fun replaceCurrentExhibitions(exhibitions: List<ExhibitionUi>) {
+        val sorted = exhibitions.sortedWith(
+            compareBy<ExhibitionUi> { if (it.type == "PERMANENT") 0 else 1 }
+                .thenBy { it.period }
+                .thenBy { it.title },
+        )
+        remoteExhibitions.clear()
+        remoteExhibitions.addAll(sorted)
+        sorted.firstOrNull()?.let { currentExhibition = it }
+    }
+
+    fun homeExhibitions(): List<ExhibitionUi> = remoteExhibitions.ifEmpty { listOf(currentExhibition) }
     fun artworks(): List<ArtworkUi> = if (remoteArtworks.isNotEmpty()) remoteArtworks else featuredArtworks
 
     fun featuredArtwork(): ArtworkUi = artworks().first()
