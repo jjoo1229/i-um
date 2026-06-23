@@ -58,8 +58,8 @@ fun ArtworkNoteScreen(
     onBack: () -> Unit,
 ) {
     val artwork = remember(artworkId) { repository.artwork(artworkId) }
-    var note by remember {
-        mutableStateOf("물 위의 빛을 따라 시선이 천천히 움직인다. 가까이서 본 붓질이 멀리서 연못으로 바뀌는 느낌이 좋았다.")
+    var note by remember(artworkId) {
+        mutableStateOf(repository.noteForArtwork(artworkId))
     }
 
     Column(
@@ -100,23 +100,24 @@ fun ArtworkNoteScreen(
             verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
             IumOutlinedCard {
-                Row(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     AsyncImage(
                         model = artwork.imageUrl,
                         contentDescription = artwork.title,
                         modifier = Modifier
-                            .size(width = 104.dp, height = 144.dp)
-                            .clip(RoundedCornerShape(8.dp)),
+                            .fillMaxWidth()
+                            .height(220.dp)
+                            .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 0.dp, bottomEnd = 0.dp)),
                         contentScale = ContentScale.Crop,
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(artwork.title, style = MaterialTheme.typography.displayLarge)
-                        Text("${artwork.artist}, ${artwork.year}", style = MaterialTheme.typography.titleMedium, color = IumTextSecondary)
-                        Text("오늘 14:32 NFC 태그로 저장됨", style = MaterialTheme.typography.bodyMedium, color = IumTextTertiary)
+                    Column(
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(artwork.title, style = MaterialTheme.typography.titleLarge, color = IumTextPrimary)
+                        Text(artwork.artist, style = MaterialTheme.typography.bodyMedium, color = IumTextSecondary)
                     }
                 }
             }
@@ -169,7 +170,10 @@ fun ArtworkNoteScreen(
             ) {
                 IumPrimaryButton(
                     text = "메모 저장",
-                    onClick = onBack,
+                    onClick = {
+                        repository.saveArtworkNote(artwork.id, note)
+                        onBack()
+                    },
                 )
             }
         }

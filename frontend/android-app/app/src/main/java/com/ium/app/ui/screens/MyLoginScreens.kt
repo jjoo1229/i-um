@@ -133,7 +133,7 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
                         }
                         StatSummaryRow(
                             viewingCount = repository.viewingRecords.size,
-                            noteCount = 0,
+                            noteCount = repository.viewingRecords.count { it.hasNote },
                             likedCount = repository.likedGoods().size,
                             onLikedClick = { onNavigate(Screen.LikedGoods.route) },
                             modifier = Modifier.padding(top = 20.dp),
@@ -157,21 +157,50 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
                 Text("최근 관람", style = MaterialTheme.typography.displayMedium)
             }
             item {
-                val artwork = repository.artwork("water-lilies")
+                val record = repository.viewingRecords.firstOrNull()
                 IumOutlinedCard(onClick = { onNavigate(Screen.History.route) }) {
-                    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        AsyncImage(
-                            model = artwork.imageUrl,
-                            contentDescription = artwork.title,
-                            modifier = Modifier
-                                .size(72.dp)
-                                .clip(RoundedCornerShape(6.dp)),
-                            contentScale = ContentScale.Crop,
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(artwork.title, fontWeight = FontWeight.SemiBold)
-                            Text("오늘 14:32 · AI 해설 완료", style = MaterialTheme.typography.labelSmall, color = IumTextTertiary)
-                            Text("로그인하면 이 기록을 계정에 저장하고 다른 기기에서도 이어볼 수 있어요.", style = MaterialTheme.typography.bodyMedium)
+                    if (record == null) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("아직 저장된 관람 기록이 없어요", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "작품 상세에서 북마크하거나 감상 메모를 저장하면 이곳에서 바로 이어볼 수 있어요.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = IumTextSecondary,
+                            )
+                        }
+                    } else {
+                        val artwork = repository.artwork(record.artworkId)
+                        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            AsyncImage(
+                                model = artwork.imageUrl,
+                                contentDescription = artwork.title,
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(RoundedCornerShape(6.dp)),
+                                contentScale = ContentScale.Crop,
+                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(artwork.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(
+                                    "${artwork.artist} · ${if (record.taggedAt.startsWith("방금")) "방금 저장" else record.taggedAt}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = IumTextTertiary,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    repository.noteForArtwork(record.artworkId).ifBlank {
+                                        if (record.hasNote) "감상 메모가 저장된 작품입니다." else "북마크한 작품입니다. 관람 기록에서 다시 이어볼 수 있어요."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = IumTextSecondary,
+                                    maxLines = 2,
+                                )
+                            }
                         }
                     }
                 }
@@ -572,6 +601,16 @@ fun ViewingHistoryScreen(
                 }
             },
         )
+        val records = repository.viewingRecords
+        var selectedFilter by remember { mutableStateOf(ArchiveFilter.All) }
+        val bookmarkedCount = records.count { repository.isNfcTagged(it.artworkId) }
+        val noteCount = records.count { it.hasNote }
+        val filteredRecords = when (selectedFilter) {
+            ArchiveFilter.All -> records
+            ArchiveFilter.Bookmarked -> records.filter { repository.isNfcTagged(it.artworkId) }
+            ArchiveFilter.Noted -> records.filter { it.hasNote }
+        }
+
         LazyColumn(
             contentPadding = PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -582,7 +621,7 @@ fun ViewingHistoryScreen(
                         Text("My Archive", style = MaterialTheme.typography.labelSmall)
                         Text("오늘의 전시 기록", style = MaterialTheme.typography.displayMedium)
                         Text(
-                            "NFC 태그로 열어본 작품과 북마크한 작품이 함께 저장됩니다. 다시 해설을 듣거나 감상 메모를 남길 수 있어요.",
+                            "북마크한 작품과 감상 메모를 남긴 작품이 저장됩니다. 다시 해설을 듣거나 메모를 이어서 작성할 수 있어요.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Box(
@@ -592,10 +631,9 @@ fun ViewingHistoryScreen(
                                 .background(IumBorderSubtle),
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            ArchiveStat("3", "태깅 작품")
-                            ArchiveStat("2", "해설 완료")
-                            ArchiveStat("1", "메모")
-                            ArchiveStat("2", "북마크")
+                            ArchiveStat("${records.size}", "전체 작품")
+                            ArchiveStat("$bookmarkedCount", "북마크")
+                            ArchiveStat("$noteCount", "메모")
                         }
                     }
                 }
@@ -607,15 +645,39 @@ fun ViewingHistoryScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    ArchiveFilterChip("전체", selected = false)
-                    ArchiveFilterChip("오늘", selected = true)
-                    ArchiveFilterChip("북마크", selected = false)
-                    ArchiveFilterChip("메모", selected = false)
+                    ArchiveFilterChip(
+                        "전체 ${records.size}",
+                        selected = selectedFilter == ArchiveFilter.All,
+                        onClick = { selectedFilter = ArchiveFilter.All },
+                    )
+                    ArchiveFilterChip(
+                        "북마크 $bookmarkedCount",
+                        selected = selectedFilter == ArchiveFilter.Bookmarked,
+                        onClick = { selectedFilter = ArchiveFilter.Bookmarked },
+                    )
+                    ArchiveFilterChip(
+                        "메모 $noteCount",
+                        selected = selectedFilter == ArchiveFilter.Noted,
+                        onClick = { selectedFilter = ArchiveFilter.Noted },
+                    )
                 }
             }
-            items(repository.viewingRecords) { record ->
+            if (filteredRecords.isEmpty()) {
+                item {
+                    EmptyArchiveCard(
+                        title = if (records.isEmpty()) "저장된 관람 기록이 없어요" else "조건에 맞는 기록이 없어요",
+                        message = if (records.isEmpty()) {
+                            "작품 상세에서 북마크하거나 감상 메모를 저장하면 이곳에 표시됩니다."
+                        } else {
+                            "다른 필터를 선택하거나 작품 상세에서 북마크와 감상 메모를 남겨보세요."
+                        },
+                    )
+                }
+            }
+            items(filteredRecords) { record ->
                 val artwork = repository.artwork(record.artworkId)
-                IumOutlinedCard {
+                val isBookmarked = repository.isNfcTagged(record.artworkId)
+                IumOutlinedCard(onClick = { onNote(record.artworkId) }) {
                     Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         AsyncImage(
                             model = artwork.imageUrl,
@@ -626,38 +688,27 @@ fun ViewingHistoryScreen(
                             contentScale = ContentScale.Crop,
                         )
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Column {
-                                    Text(artwork.title, style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
-                                    Text(
-                                        "${artwork.artist} · ${if (record.taggedAt.startsWith("방금")) "오늘" else record.taggedAt}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = IumTextTertiary,
-                                    )
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    StatusPill("북마크", filled = true)
-                                    if (record.hasNote) StatusPill("메모", filled = false)
-                                }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (isBookmarked) StatusPill("북마크", filled = true)
+                                if (record.hasNote) StatusPill("메모", filled = false)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(artwork.title, style = MaterialTheme.typography.labelLarge, color = IumTextPrimary, maxLines = 1)
+                                Text(
+                                    "${artwork.artist} · ${if (record.taggedAt.startsWith("방금")) "오늘" else record.taggedAt}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = IumTextTertiary,
+                                    maxLines = 1,
+                                )
                             }
                             Text(
-                                if (record.hasNote) {
-                                    "물 위의 빛을 따라 시선이 천천히 움직인다. 가까이서 본 붓질이 멀리서 연못으로 바뀌..."
-                                } else {
-                                    "작품 상세에서 저장한 항목입니다. 나중에 다시 보거나 현장에서 이어서 해설을 들을 수..."
+                                repository.noteForArtwork(record.artworkId).ifBlank {
+                                    "북마크한 작품입니다. 나중에 다시 보거나 현장에서 이어서 해설을 들을 수 있어요."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = IumTextSecondary,
                                 maxLines = 2,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                ArchiveActionButton("상세 보기", filled = false, modifier = Modifier.weight(1f)) {
-                                    onArtwork(record.artworkId)
-                                }
-                                ArchiveActionButton(if (record.hasNote) "메모 보기" else "메모 작성", filled = true, modifier = Modifier.weight(1f)) {
-                                    onNote(record.artworkId)
-                                }
-                            }
                         }
                     }
                 }
@@ -666,6 +717,34 @@ fun ViewingHistoryScreen(
     }
 }
 
+private enum class ArchiveFilter {
+    All,
+    Bookmarked,
+    Noted,
+}
+
+@Composable
+private fun EmptyArchiveCard(
+    title: String = "저장된 관람 기록이 없어요",
+    message: String = "작품 상세에서 북마크하거나 감상 메모를 저장하면 이곳에 표시됩니다.",
+) {
+    IumOutlinedCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.displayMedium, color = IumTextPrimary)
+            Text(
+                message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = IumTextSecondary,
+            )
+        }
+    }
+}
 @Composable
 private fun ArchiveStat(value: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -675,13 +754,14 @@ private fun ArchiveStat(value: String, label: String) {
 }
 
 @Composable
-private fun ArchiveFilterChip(label: String, selected: Boolean) {
+private fun ArchiveFilterChip(label: String, selected: Boolean, onClick: (() -> Unit)? = null) {
     Box(
         modifier = Modifier
             .height(42.dp)
             .clip(RoundedCornerShape(50))
             .background(if (selected) IumBrand else IumSurface)
             .border(1.dp, if (selected) IumBrand else IumBorder, RoundedCornerShape(50))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -703,21 +783,6 @@ private fun StatusPill(label: String, filled: Boolean) {
             Icon(Icons.Default.Bookmark, contentDescription = null, tint = IumBrand, modifier = Modifier.size(12.dp))
         }
         Text(label, style = MaterialTheme.typography.labelSmall, color = IumBrand)
-    }
-}
-
-@Composable
-private fun ArchiveActionButton(text: String, filled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier = modifier
-            .height(38.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (filled) IumBrand else IumSurface)
-            .border(1.dp, IumBrand, RoundedCornerShape(50))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, style = MaterialTheme.typography.labelSmall, color = if (filled) Color.White else IumBrand)
     }
 }
 
