@@ -69,6 +69,11 @@ data class GoodsUi(
     val soldOut: Boolean = false,
 )
 
+enum class CartDeliveryMethod(val label: String) {
+    Pickup("픽업"),
+    Delivery("배송"),
+}
+
 data class CartItemUi(val goods: GoodsUi, val quantity: Int)
 
 data class ViewingRecordUi(
