@@ -27,7 +27,7 @@ import org.springframework.web.util.HtmlUtils;
 class KcisaCollectionImportService {
     private static final Logger log = LoggerFactory.getLogger(KcisaCollectionImportService.class);
     private static final String SOURCE = "KCISA_CPM_003";
-    private static final String COLLECTION_EXHIBITION_ID = "national-museum-collection";
+    private static final String COLLECTION_EXHIBITION_ID = "nmok-permanent";
     private static final String UNKNOWN_ARTIST_ID = "unknown-artist";
     private static final Pattern IMAGE_FILE_PATTERN = Pattern.compile("이미지파일명:([^,]+)");
     private static final Pattern RELIC_IMAGE_PATTERN = Pattern.compile(
@@ -170,7 +170,7 @@ class KcisaCollectionImportService {
         return exhibitions.findById(COLLECTION_EXHIBITION_ID)
                 .orElseGet(() -> exhibitions.save(new Exhibition(
                         COLLECTION_EXHIBITION_ID,
-                        "국립중앙박물관 소장품",
+                        "국립중앙박물관 상설전시",
                         "국립중앙박물관",
                         LocalDate.of(1900, 1, 1),
                         LocalDate.of(2099, 12, 31),
