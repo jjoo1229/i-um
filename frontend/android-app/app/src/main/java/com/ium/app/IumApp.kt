@@ -24,6 +24,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.ium.app.auth.GoogleAuthClient
 import com.ium.app.data.AuthApiClient
+import com.ium.app.data.CartDeliveryMethod
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.navigation.Screen
 import com.ium.app.theme.IumTheme
@@ -267,16 +268,24 @@ fun IumApp(nfcArtworkId: String?) {
                         CartScreen(
                             repository,
                             onBack = { navController.popBackStack() },
-                            onCheckout = { navigateProtected(Screen.Checkout.route) },
-                            onLogin = { requestLogin(Screen.Checkout.route) },
+                            onCheckout = { method -> navigateProtected(Screen.Checkout.route(method.name.lowercase())) },
+                            onLogin = { method -> requestLogin(Screen.Checkout.route(method.name.lowercase())) },
+                            onNavigate = { route -> navController.navigate(route) },
                         )
                     }
-                    composable(Screen.Checkout.route) {
+                    composable(
+                        Screen.Checkout.route,
+                        arguments = listOf(navArgument("method") { type = NavType.StringType }),
+                    ) { entry ->
+                        val checkoutMethod = when (entry.arguments?.getString("method")) {
+                            "delivery" -> CartDeliveryMethod.Delivery
+                            else -> CartDeliveryMethod.Pickup
+                        }
                         if (repository.isLoggedIn) {
-                            CheckoutScreen(repository) { navController.popBackStack() }
+                            CheckoutScreen(repository, checkoutMethod) { navController.popBackStack() }
                         } else {
                             LaunchedEffect(Unit) {
-                                requestLogin(Screen.Checkout.route)
+                                requestLogin(Screen.Checkout.route(checkoutMethod.name.lowercase()))
                             }
                         }
                     }

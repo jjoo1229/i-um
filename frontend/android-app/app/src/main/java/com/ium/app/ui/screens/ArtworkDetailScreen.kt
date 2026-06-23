@@ -71,13 +71,15 @@ fun ArtworkDetailScreen(
     if (fromNfc) repository.tagArtwork(artworkId)
 
     var tabIndex by remember { mutableIntStateOf(0) }
+    var showCartAddedPopup by remember { androidx.compose.runtime.mutableStateOf(false) }
     val modes = ExplanationMode.entries
     val metadataRows = remember(artwork) { artwork.metadataRows() }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 100.dp),
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 100.dp),
+        ) {
         item {
             IumDetailTopBar(
                 title = "작품 상세",
@@ -235,7 +237,26 @@ fun ArtworkDetailScreen(
             }
         }
         items(repository.goodsForArtwork(artwork.id)) { goods ->
-            GoodsRow(goods, repository, onNavigate)
+            GoodsRow(
+                goods = goods,
+                repository = repository,
+                onNavigate = onNavigate,
+                onAddCart = { goodsId ->
+                    repository.addCart(goodsId)
+                    showCartAddedPopup = true
+                },
+            )
+        }
+        }
+        if (showCartAddedPopup) {
+            CartAddedPopup(
+                onGoCart = {
+                    showCartAddedPopup = false
+                    onNavigate(Screen.Cart.route)
+                },
+                onDismiss = { showCartAddedPopup = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }
@@ -305,7 +326,12 @@ private fun ArtworkUi.subtitleTitle(): String = hanjaTitle ?: titleEn
 private data class MetadataRow(val label: String, val value: String)
 
 @Composable
-private fun GoodsRow(goods: GoodsUi, repository: DemoIumRepository, onNavigate: (String) -> Unit) {
+private fun GoodsRow(
+    goods: GoodsUi,
+    repository: DemoIumRepository,
+    onNavigate: (String) -> Unit,
+    onAddCart: (String) -> Unit,
+) {
     IumOutlinedCard(
         modifier = Modifier
             .padding(horizontal = 24.dp, vertical = 6.dp)
@@ -345,10 +371,7 @@ private fun GoodsRow(goods: GoodsUi, repository: DemoIumRepository, onNavigate: 
             }
             IumPrimaryButton(
                 text = "담기",
-                onClick = {
-                    repository.addCart(goods.id)
-                    onNavigate(Screen.Cart.route)
-                },
+                onClick = { onAddCart(goods.id) },
                 modifier = Modifier.fillMaxWidth(0.22f),
                 filled = false,
             )
