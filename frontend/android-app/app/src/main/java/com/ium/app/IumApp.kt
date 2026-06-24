@@ -304,7 +304,14 @@ fun IumApp(nfcArtworkId: String?) {
                         TossPaymentScreen(
                             repository = repository,
                             method = paymentMethod,
-                            onBack = { navController.popBackStack() },
+                            onBack = {
+                                val returnedToCart = navController.popBackStack(Screen.Cart.route, inclusive = false)
+                                if (!returnedToCart) {
+                                    navController.navigate(Screen.Cart.route) {
+                                        launchSingleTop = true
+                                    }
+                                }
+                            },
                             onPaymentFinished = { navController.popBackStack(Screen.Cart.route, inclusive = false) },
                         )
                     }

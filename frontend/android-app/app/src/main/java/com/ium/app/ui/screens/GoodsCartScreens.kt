@@ -6,6 +6,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -37,6 +38,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,6 +76,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,6 +118,7 @@ import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1371,26 +1375,39 @@ fun CheckoutScreen(
     var receiverNameTouched by remember { mutableStateOf(false) }
     var receiverPhoneTouched by remember { mutableStateOf(false) }
     var addressTouched by remember { mutableStateOf(false) }
+    var pickupShopTouched by remember { mutableStateOf(false) }
+    var showLeaveDialog by remember { mutableStateOf(false) }
+    val checkoutListState = rememberLazyListState()
+    val checkoutScope = rememberCoroutineScope()
     val isDelivery = method == CartDeliveryMethod.Delivery
     val isPickupNameValid = pickupName.trim().length >= 2
     val isPickupPhoneValid = isValidKoreanMobileNumber(pickupPhone)
     val isReceiverNameValid = receiverName.trim().length >= 2
     val isReceiverPhoneValid = isValidKoreanMobileNumber(receiverPhone)
-    val canSubmitPickup = orderItems.isNotEmpty() && selectedPickupShop != null && isPickupNameValid && isPickupPhoneValid
+    val canSubmitPickup = orderItems.isNotEmpty() && isPickupNameValid && isPickupPhoneValid
     val canSubmitDelivery = orderItems.isNotEmpty() && isReceiverNameValid && isReceiverPhoneValid && address.isNotBlank()
     val canSubmit = if (isDelivery) canSubmitDelivery else canSubmitPickup
+
+    fun requestLeave() {
+        showLeaveDialog = true
+    }
+
+    BackHandler {
+        requestLeave()
+    }
 
     Column(Modifier.fillMaxSize()) {
         IumDetailTopBar(
             title = if (isDelivery) "배송 결제" else "픽업 예약",
-            onBack = onBack,
+            onBack = ::requestLeave,
             actions = {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = ::requestLeave) {
                     Icon(Icons.Default.Close, contentDescription = "닫기", tint = IumTextTertiary)
                 }
             },
         )
         LazyColumn(
+            state = checkoutListState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
@@ -1443,7 +1460,11 @@ fun CheckoutScreen(
                     SectionTitle("픽업 정보", trailing = "상품관 선택")
                     PickupShopSection(
                         selectedShop = selectedPickupShop,
-                        onSelectShop = { selectedPickupShop = it },
+                        onSelectShop = {
+                            selectedPickupShop = it
+                            pickupShopTouched = true
+                        },
+                        showSelectionError = pickupShopTouched && selectedPickupShop == null,
                         modifier = Modifier.padding(top = 10.dp),
                     )
                 }
@@ -1487,10 +1508,29 @@ fun CheckoutScreen(
                 IumPrimaryButton(
                     text = if (isDelivery) "배송 주문하기" else "픽업 주문하기",
                     enabled = canSubmit,
-                    onClick = { onPayment(method) },
+                    onClick = {
+                        if (!isDelivery && selectedPickupShop == null) {
+                            pickupShopTouched = true
+                            checkoutScope.launch {
+                                checkoutListState.animateScrollToItem(1)
+                            }
+                        } else {
+                            onPayment(method)
+                        }
+                    },
                 )
             }
         }
+    }
+
+    if (showLeaveDialog) {
+        UnsavedOrderConfirmDialog(
+            onDismiss = { showLeaveDialog = false },
+            onConfirm = {
+                showLeaveDialog = false
+                onBack()
+            },
+        )
     }
 }
 
@@ -1509,6 +1549,7 @@ private fun CheckoutIntroCard(eyebrow: String, title: String, body: String) {
 private fun PickupShopSection(
     selectedShop: String?,
     onSelectShop: (String) -> Unit,
+    showSelectionError: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1528,6 +1569,9 @@ private fun PickupShopSection(
             selected = selectedShop == "shop-2",
             onSelect = onSelectShop,
         )
+        if (showSelectionError) {
+            Text("상품관을 선택해주세요.", style = MaterialTheme.typography.labelSmall, color = IumError)
+        }
     }
 }
 
@@ -1748,6 +1792,28 @@ private fun CheckoutAmountSection(total: Int) {
     }
 }
 
+@Composable
+private fun UnsavedOrderConfirmDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("주문을 중단할까요?") },
+        text = { Text("주문 정보가 저장되지 않을 수 있습니다.") },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("확인")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("취소")
+            }
+        },
+    )
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun TossPaymentScreen(
@@ -1764,13 +1830,22 @@ fun TossPaymentScreen(
         else -> "${orderItems.first().goods.name} 외 ${orderItems.size - 1}건"
     }
     var message by remember { mutableStateOf<String?>(null) }
+    var showLeaveDialog by remember { mutableStateOf(false) }
+
+    fun requestLeave() {
+        showLeaveDialog = true
+    }
+
+    BackHandler {
+        requestLeave()
+    }
 
     Column(Modifier.fillMaxSize()) {
         IumDetailTopBar(
             title = if (method == CartDeliveryMethod.Delivery) "배송 결제" else "픽업 결제",
-            onBack = onBack,
+            onBack = ::requestLeave,
             actions = {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = ::requestLeave) {
                     Icon(Icons.Default.Close, contentDescription = "닫기", tint = IumTextTertiary)
                 }
             },
@@ -1830,6 +1905,16 @@ fun TossPaymentScreen(
             },
         )
     }
+
+    if (showLeaveDialog) {
+        UnsavedOrderConfirmDialog(
+            onDismiss = { showLeaveDialog = false },
+            onConfirm = {
+                showLeaveDialog = false
+                onBack()
+            },
+        )
+    }
 }
 
 private fun handleTossPaymentUrl(
@@ -1870,36 +1955,28 @@ private fun tossPaymentWindowHtml(
             .title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
             .subtitle { font-size: 13px; color: #6b7280; margin-bottom: 24px; }
             .notice { padding: 14px; border-radius: 8px; background: #f3f4f6; color: #4b5563; font-size: 13px; line-height: 1.5; }
-            button { width: 100%; height: 52px; margin-top: 20px; border: 0; border-radius: 8px; background: #191f28; color: #fff; font-size: 16px; font-weight: 700; }
           </style>
         </head>
         <body>
           <div class="title">${orderName.escapeJs()}</div>
           <div class="subtitle">결제 금액 ${"%,d".format(amount)}원</div>
-          <div class="notice">결제하기 버튼을 누르면 토스페이먼츠 통합결제창으로 이동합니다.</div>
-          <button id="payment-button">결제하기</button>
+          <div class="notice">토스페이먼츠 결제창으로 이동하고 있어요.</div>
           <script>
             async function main() {
               try {
                 const tossPayments = TossPayments('${clientKey.escapeJs()}');
                 const payment = tossPayments.payment({ customerKey: TossPayments.ANONYMOUS });
-                document.getElementById('payment-button').addEventListener('click', async function () {
-                  try {
-                    await payment.requestPayment({
-                      method: 'CARD',
-                      amount: { currency: 'KRW', value: $amount },
-                      orderId: '${orderId.escapeJs()}',
-                      orderName: '${orderName.escapeJs()}',
-                      successUrl: 'ium://payment/success',
-                      failUrl: 'ium://payment/fail',
-                      customerName: '${customerName.escapeJs()}'
-                    });
-                  } catch (error) {
-                    window.IumPayment.reportError(error.message || '결제를 시작할 수 없어요.');
-                  }
+                await payment.requestPayment({
+                  method: 'CARD',
+                  amount: { currency: 'KRW', value: $amount },
+                  orderId: '${orderId.escapeJs()}',
+                  orderName: '${orderName.escapeJs()}',
+                  successUrl: 'ium://payment/success',
+                  failUrl: 'ium://payment/fail',
+                  customerName: '${customerName.escapeJs()}'
                 });
               } catch (error) {
-                window.IumPayment.reportError(error.message || '결제 위젯을 불러오지 못했어요.');
+                window.IumPayment.reportError(error.message || '결제를 시작할 수 없어요.');
               }
             }
             main();
