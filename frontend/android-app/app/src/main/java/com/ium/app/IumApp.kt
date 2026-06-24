@@ -51,6 +51,7 @@ import com.ium.app.ui.screens.LikedGoodsScreen
 import com.ium.app.ui.screens.LoginScreen
 import com.ium.app.ui.screens.MyPageScreen
 import com.ium.app.ui.screens.NfcGuideScreen
+import com.ium.app.ui.screens.SearchScreen
 import com.ium.app.ui.screens.SettingsScreen
 import com.ium.app.ui.screens.SplashScreen
 import com.ium.app.ui.screens.ViewingHistoryScreen
@@ -144,6 +145,7 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
 
     val showBottomBar = currentRoute in Screen.bottomTabs.map { it.route } ||
             currentRoute == Screen.Artworks.route ||
+            currentRoute == Screen.Search.route ||
             currentRoute?.startsWith("artwork/") == true
 
     val isNfcScreen = currentRoute == Screen.NfcGuide.route
@@ -256,6 +258,13 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
                     }
                     composable(Screen.Home.route) {
                         HomeScreen(repository) { navController.navigate(it) }
+                    }
+                    composable(Screen.Search.route) {
+                        SearchScreen(
+                            repository = repository,
+                            onBack = { navController.popBackStack() },
+                            onNavigate = { navController.navigate(it) },
+                        )
                     }
                     composable(Screen.NfcGuide.route) {
                         NfcGuideScreen(

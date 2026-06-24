@@ -112,8 +112,7 @@ fun HomeScreen(
 
     Column(Modifier.fillMaxSize()) {
         IumBrandHeader(
-            onMenuClick = {},
-            onActionClick = {},
+            onActionClick = { onNavigate(Screen.Search.route) },
             actionIcon = Icons.Default.Search,
             actionLabel = "검색",
         )

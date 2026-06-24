@@ -190,7 +190,7 @@ class IumApiClient(
                 val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 throw IllegalStateException("$baseUrl API $status $error")
             }
-            parseArtworks(body)
+            parseArtworks(body, baseUrl)
         } finally {
             connection.disconnect()
         }
@@ -211,7 +211,7 @@ class IumApiClient(
                 val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 throw IllegalStateException("$baseUrl API $status $error")
             }
-            parseGoods(body)
+            parseGoods(body, baseUrl)
         } finally {
             connection.disconnect()
         }
@@ -232,7 +232,7 @@ class IumApiClient(
                 val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 throw IllegalStateException("$baseUrl artwork goods $status $error")
             }
-            parseGoods(body)
+            parseGoods(body, baseUrl)
         } finally {
             connection.disconnect()
         }
@@ -261,7 +261,7 @@ class IumApiClient(
         )
     }
 
-    private fun parseArtworks(body: String): List<ArtworkUi> {
+    private fun parseArtworks(body: String, baseUrl: String): List<ArtworkUi> {
         val array = JSONArray(body)
         val jsonItems = List(array.length()) { index -> array.getJSONObject(index) }
         val importedItems = jsonItems.filter { it.optNullableString("source") != null }
@@ -269,6 +269,11 @@ class IumApiClient(
 
         return items.map { item ->
             val artist = item.optJSONObject("artist")
+            val localImageUrl = normalizeBackendAssetUrl(
+                item.optNullableString("localImageUrl") ?: item.optNullableString("thumbnailUrl"),
+                baseUrl,
+            )
+            val imageUrl = localImageUrl ?: item.optNullableString("imageUrl").orEmpty()
             ArtworkUi(
                 id = item.optNullableString("id").orEmpty(),
                 title = item.optNullableString("title") ?: "제목 없음",
@@ -282,9 +287,9 @@ class IumApiClient(
                     ?: "재료 미상",
                 location = item.optJSONObject("exhibition")?.optNullableString("venue") ?: "전시 위치 미정",
                 summary = item.optNullableString("summary") ?: "작품 설명이 준비 중입니다.",
-                imageUrl = item.optNullableString("localImageUrl") ?: item.optNullableString("imageUrl").orEmpty(),
-                localImageUrl = item.optNullableString("localImageUrl"),
-                audioGuideUrl = item.optNullableString("audioGuideUrl"),
+                imageUrl = imageUrl,
+                localImageUrl = localImageUrl,
+                audioGuideUrl = normalizeBackendAssetUrl(item.optNullableString("audioGuideUrl"), baseUrl),
                 audioGuideScript = item.optNullableString("audioGuideScript"),
                 audioGuideDurationMs = if (item.has("audioGuideDurationMs") && !item.isNull("audioGuideDurationMs")) item.optInt("audioGuideDurationMs") else null,
                 source = item.optNullableString("source"),
@@ -302,11 +307,13 @@ class IumApiClient(
         }
     }
 
-    private fun parseGoods(body: String): List<GoodsUi> {
+    private fun parseGoods(body: String, baseUrl: String): List<GoodsUi> {
         val array = JSONArray(body)
         return List(array.length()) { index -> array.getJSONObject(index) }
             .map { item ->
                 val artwork = item.optJSONObject("artwork")
+                val localImageUrl = normalizeBackendAssetUrl(item.optNullableString("localImageUrl"), baseUrl)
+                val imageUrl = localImageUrl ?: item.optNullableString("imageUrl").orEmpty()
                 GoodsUi(
                     id = item.optNullableString("id").orEmpty(),
                     name = item.optNullableString("name") ?: "Museum goods",
@@ -316,13 +323,37 @@ class IumApiClient(
                         ?: item.optNullableString("description")
                         ?: item.optNullableString("category")
                         ?: "National Museum of Korea goods",
-                    imageUrl = item.optNullableString("localImageUrl") ?: item.optNullableString("imageUrl").orEmpty(),
-                    localImageUrl = item.optNullableString("localImageUrl"),
+                    imageUrl = imageUrl,
+                    localImageUrl = localImageUrl,
                     sourceUrl = item.optNullableString("sourceUrl"),
                     category = item.optNullableString("category"),
                     soldOut = item.optBoolean("soldOut", false),
                 )
             }
+    }
+
+    private fun normalizeBackendAssetUrl(rawUrl: String?, baseUrl: String): String? {
+        val value = rawUrl?.trim()?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            ?: return null
+        val cleanBaseUrl = baseUrl.trim().trimEnd('/')
+        if (value.startsWith("/uploads/")) {
+            return cleanBaseUrl + value
+        }
+        return runCatching {
+            val parsed = URL(value)
+            if (parsed.path.startsWith("/uploads/")) {
+                buildString {
+                    append(cleanBaseUrl)
+                    append(parsed.path)
+                    if (!parsed.query.isNullOrBlank()) {
+                        append('?')
+                        append(parsed.query)
+                    }
+                }
+            } else {
+                value
+            }
+        }.getOrDefault(value)
     }
 
     private fun JSONObject.optNullableString(name: String): String? {
@@ -333,7 +364,6 @@ class IumApiClient(
         return value.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
     }
 }
-
 
 
 
