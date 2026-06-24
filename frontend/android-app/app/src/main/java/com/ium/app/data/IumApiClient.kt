@@ -22,6 +22,59 @@ class IumApiClient(
 
     fun fetchGoodsForArtwork(artworkId: String): List<GoodsUi> = fetchGoodsForArtwork(baseUrl, artworkId)
 
+    fun createOrder(
+        userId: String,
+        order: PendingOrderUi,
+        items: List<CartItemUi>,
+        totalAmount: Int,
+        paymentMethod: String = "토스페이먼츠",
+    ) {
+        val body = JSONObject()
+            .put("orderNumber", order.orderNumber)
+            .put("method", order.method.name)
+            .put("customerName", order.customerName)
+            .put("phone", order.phone)
+            .put("pickupShopName", order.pickupShopName)
+            .put("address", order.address)
+            .put("paymentMethod", paymentMethod)
+            .put("totalAmount", totalAmount)
+            .put(
+                "items",
+                JSONArray().apply {
+                    items.forEach { item ->
+                        put(
+                            JSONObject()
+                                .put("goodsId", item.goods.id)
+                                .put("quantity", item.quantity)
+                                .put("unitPrice", item.goods.price),
+                        )
+                    }
+                },
+            )
+        val connection = URL("$baseUrl/api/orders").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.doOutput = true
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("X-Demo-User-Id", userId)
+            connection.outputStream.use { output ->
+                output.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IllegalStateException("$baseUrl orders $status $error")
+            }
+            Unit
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun fetchCurrentExhibitions(baseUrl: String): List<ExhibitionUi> {
         val connection = URL("$baseUrl/api/exhibitions?status=CURRENT").openConnection() as HttpURLConnection
         return try {

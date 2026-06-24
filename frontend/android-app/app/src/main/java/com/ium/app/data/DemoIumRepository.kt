@@ -22,6 +22,9 @@ class DemoIumRepository {
     var authSession by mutableStateOf<AuthSession?>(null)
         private set
 
+    var pendingOrder by mutableStateOf<PendingOrderUi?>(null)
+        private set
+
     val isLoggedIn: Boolean
         get() = authStatus == AuthStatus.Authenticated
 
@@ -269,6 +272,10 @@ class DemoIumRepository {
         }
 
     fun cartTotal(): Int = cartItems().sumOf { it.goods.price * it.quantity }
+
+    fun savePendingOrder(order: PendingOrderUi) {
+        pendingOrder = order
+    }
 
     fun toggleLike(goodsId: String) {
         val liked = activeLiked()
