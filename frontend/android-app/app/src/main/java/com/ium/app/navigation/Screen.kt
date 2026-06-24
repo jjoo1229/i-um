@@ -1,4 +1,4 @@
-package com.ium.app.navigation
+﻿package com.ium.app.navigation
 
 sealed class Screen(val route: String, val tabLabel: String? = null) {
     data object Splash : Screen("splash")
@@ -8,7 +8,12 @@ sealed class Screen(val route: String, val tabLabel: String? = null) {
     data object My : Screen("my", "마이")
     data object Cart : Screen("cart")
     data object Login : Screen("login")
-    data object History : Screen("history")
+    data object History : Screen("history?filter={filter}") {
+        const val FilterAll = "all"
+        const val FilterNoted = "noted"
+
+        fun route(filter: String = FilterAll) = "history?filter=$filter"
+    }
     data object LikedGoods : Screen("liked-goods")
     data object Settings : Screen("settings")
     data object Checkout : Screen("checkout/{method}") {
@@ -39,3 +44,4 @@ sealed class Screen(val route: String, val tabLabel: String? = null) {
         val bottomTabs = listOf(Home, NfcGuide, Goods, My)
     }
 }
+

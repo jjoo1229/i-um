@@ -135,6 +135,8 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
                             viewingCount = repository.viewingRecords.size,
                             noteCount = repository.viewingRecords.count { it.hasNote },
                             likedCount = repository.likedGoods().size,
+                            onViewingClick = { onNavigate(Screen.History.route(Screen.History.FilterAll)) },
+                            onNoteClick = { onNavigate(Screen.History.route(Screen.History.FilterNoted)) },
                             onLikedClick = { onNavigate(Screen.LikedGoods.route) },
                             modifier = Modifier.padding(top = 20.dp),
                         )
@@ -158,7 +160,7 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
             }
             item {
                 val record = repository.viewingRecords.firstOrNull()
-                IumOutlinedCard(onClick = { onNavigate(Screen.History.route) }) {
+                IumOutlinedCard(onClick = { onNavigate(Screen.History.route(Screen.History.FilterAll)) }) {
                     if (record == null) {
                         Column(
                             Modifier
@@ -389,6 +391,8 @@ private fun StatSummaryRow(
     viewingCount: Int,
     noteCount: Int,
     likedCount: Int,
+    onViewingClick: () -> Unit,
+    onNoteClick: () -> Unit,
     onLikedClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -401,9 +405,19 @@ private fun StatSummaryRow(
             .background(Color.White),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StatSummaryCell(value = "${viewingCount}건", label = "관람작품", modifier = Modifier.weight(1f))
+        StatSummaryCell(
+            value = "${viewingCount}건",
+            label = "관람작품",
+            modifier = Modifier.weight(1f),
+            onClick = onViewingClick,
+        )
         VerticalDivider()
-        StatSummaryCell(value = "${noteCount}건", label = "감상 메모", modifier = Modifier.weight(1f))
+        StatSummaryCell(
+            value = "${noteCount}건",
+            label = "감상 메모",
+            modifier = Modifier.weight(1f),
+            onClick = onNoteClick,
+        )
         VerticalDivider()
         StatSummaryCell(
             value = "${likedCount}개",
@@ -416,9 +430,11 @@ private fun StatSummaryRow(
 }
 
 @Composable
-private fun StatSummaryCell(value: String, label: String, modifier: Modifier = Modifier) {
+private fun StatSummaryCell(value: String, label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     Column(
-        modifier = modifier.padding(horizontal = 14.dp),
+        modifier = modifier
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 14.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
         horizontalAlignment = Alignment.Start,
     ) {
@@ -587,6 +603,7 @@ fun LoginScreen(
 @Composable
 fun ViewingHistoryScreen(
     repository: DemoIumRepository,
+    initialFilter: String = Screen.History.FilterAll,
     onBack: () -> Unit,
     onArtwork: (String) -> Unit,
     onNote: (String) -> Unit,
@@ -602,7 +619,7 @@ fun ViewingHistoryScreen(
             },
         )
         val records = repository.viewingRecords
-        var selectedFilter by remember { mutableStateOf(ArchiveFilter.All) }
+        var selectedFilter by remember(initialFilter) { mutableStateOf(ArchiveFilter.fromRouteValue(initialFilter)) }
         val bookmarkedCount = records.count { repository.isNfcTagged(it.artworkId) }
         val noteCount = records.count { it.hasNote }
         val filteredRecords = when (selectedFilter) {
@@ -720,7 +737,14 @@ fun ViewingHistoryScreen(
 private enum class ArchiveFilter {
     All,
     Bookmarked,
-    Noted,
+    Noted;
+
+    companion object {
+        fun fromRouteValue(value: String): ArchiveFilter = when (value) {
+            Screen.History.FilterNoted -> Noted
+            else -> All
+        }
+    }
 }
 
 @Composable

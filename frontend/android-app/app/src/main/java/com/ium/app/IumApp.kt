@@ -357,9 +357,18 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
                             errorMessage = loginError,
                         )
                     }
-                    composable(Screen.History.route) {
+                    composable(
+                        Screen.History.route,
+                        arguments = listOf(
+                            navArgument("filter") {
+                                type = NavType.StringType
+                                defaultValue = Screen.History.FilterAll
+                            },
+                        ),
+                    ) { entry ->
                         ViewingHistoryScreen(
                             repository,
+                            initialFilter = entry.arguments?.getString("filter").orEmpty(),
                             onBack = { navController.popBackStack() },
                             onArtwork = { navController.navigate(Screen.Artwork.route(it)) },
                             onNote = { navController.navigate(Screen.ArtworkNote.route(it)) },
