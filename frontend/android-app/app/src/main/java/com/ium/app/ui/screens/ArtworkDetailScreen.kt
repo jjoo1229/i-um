@@ -114,7 +114,7 @@ fun ArtworkDetailScreen(
     }
 
     var tabIndex by remember { mutableIntStateOf(0) }
-    val modes = ExplanationMode.entries
+    val modes = ExplanationMode.entries.filter { it != ExplanationMode.FOREIGN }
     val selectedMode = modes[tabIndex]
     var suggestedQuestions by remember(artwork.id, selectedMode) {
         mutableStateOf(
@@ -430,3 +430,4 @@ private fun RelatedGoodsCard(goods: GoodsUi, repository: DemoIumRepository, onNa
         Text("%,d원".format(goods.price), style = MaterialTheme.typography.labelSmall, color = IumBrand)
     }
 }
+

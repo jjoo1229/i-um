@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -594,6 +595,7 @@ fun AiChatScreen(repository: DemoIumRepository, artworkId: String, modeName: Str
     }
     val apiClient = remember { IumApiClient() }
     val coroutineScope = rememberCoroutineScope()
+    val keyboardController = LocalSoftwareKeyboardController.current
     val chatItems = remember {
         val cachedQuestions = repository.cachedSuggestedQuestions(artworkId, mode)
         mutableStateListOf(
@@ -644,6 +646,7 @@ fun AiChatScreen(repository: DemoIumRepository, artworkId: String, modeName: Str
     fun ask(question: String) {
         val trimmed = question.trim()
         if (trimmed.isBlank() || isGenerating) return
+        keyboardController?.hide()
 
         hasAskedQuestion = true
         chatItems.removeAll { it is ChatItem.SuggestionLoading }
@@ -734,16 +737,34 @@ fun AiChatScreen(repository: DemoIumRepository, artworkId: String, modeName: Str
                 onValueChange = { input = it },
                 modifier = Modifier.weight(1f),
                 placeholder = { Text("작품에 대해 질문해 보세요") },
+                singleLine = true,
             )
-            IumPrimaryButton(
-                text = "전송",
-                onClick = {
-                    ask(input)
-                    input = ""
-                },
-                modifier = Modifier.fillMaxWidth(0.28f),
-                enabled = !isGenerating,
-            )
+            Box(
+                modifier = Modifier
+                    .width(76.dp)
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (isGenerating) IumBorderSubtle else IumBrand)
+                    .then(
+                        if (!isGenerating) {
+                            Modifier.clickable {
+                                if (input.isNotBlank()) {
+                                    ask(input)
+                                    input = ""
+                                }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "전송",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isGenerating) IumTextTertiary else IumBackground,
+                )
+            }
         }
     }
     LaunchedEffect(chatItems.size) {
@@ -885,4 +906,5 @@ private fun conversationSuggestions(
         .filterNot { it in askedQuestions }
         .take(3)
 }
+
 
