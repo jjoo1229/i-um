@@ -1027,13 +1027,15 @@ fun CartScreen(
             onDismiss = { showMethodDialog = false },
             onConfirm = { targetMethod, keepInCurrentCart ->
                 val idsToMove = selectedVisibleIds
-                visibleItems.filter { it.goods.id in idsToMove }.forEach { item ->
-                    repository.addCart(item.goods.id, targetMethod, item.quantity)
-                    if (!keepInCurrentCart) {
-                        repository.removeFromCart(item.goods.id, selectedMethod)
+                if (targetMethod != selectedMethod) {
+                    visibleItems.filter { it.goods.id in idsToMove }.forEach { item ->
+                        repository.addCart(item.goods.id, targetMethod, item.quantity)
+                        if (!keepInCurrentCart) {
+                            repository.removeFromCart(item.goods.id, selectedMethod)
+                        }
                     }
+                    selectedMethod = targetMethod
                 }
-                selectedMethod = targetMethod
                 selectedItemIds = idsToMove
                 showMethodDialog = false
             },
