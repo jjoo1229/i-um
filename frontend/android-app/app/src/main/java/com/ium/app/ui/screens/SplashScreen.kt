@@ -28,7 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
 import coil.compose.AsyncImage
-import com.ium.app.data.DemoImages
+import com.ium.app.R
 import com.ium.app.theme.IumBrandDark
 import com.ium.app.theme.IumBrandSoft
 import com.ium.app.theme.IumOak
@@ -81,8 +81,8 @@ fun SplashScreen(onFinished: () -> Unit) {
                     )
                 }
                 AsyncImage(
-                    model = DemoImages.WATER_LILIES,
-                    contentDescription = "수련",
+                    model = R.drawable.app_icon,
+                    contentDescription = "이음 로고",
                     modifier = Modifier
                         .size(112.dp)
                         .clip(RoundedCornerShape(8.dp))

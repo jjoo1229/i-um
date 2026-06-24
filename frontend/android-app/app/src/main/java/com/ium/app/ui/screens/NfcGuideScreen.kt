@@ -163,7 +163,6 @@ fun NfcGuideScreen(
         if (showNfcHelp) {
             AlertDialog(
                 onDismissRequest = { showNfcHelp = false },
-                containerColor = Color.White,
                 title = { Text("NFC 태깅 안내") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -92,7 +92,7 @@ class IumApiClient(
             val item = JSONObject(body)
             AudioGuideUi(
                 script = item.optNullableString("script") ?: "",
-                audioUrl = item.optNullableString("audioUrl") ?: "",
+                audioUrl = normalizeBackendAssetUrl(item.optNullableString("audioUrl"), baseUrl) ?: "",
                 durationMs = if (item.has("durationMs") && !item.isNull("durationMs")) item.optInt("durationMs") else null,
                 timelineSegments = parseAudioTimelineSegments(item.optJSONObject("timeline")),
             )
@@ -364,6 +364,5 @@ class IumApiClient(
         return value.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
     }
 }
-
 
 

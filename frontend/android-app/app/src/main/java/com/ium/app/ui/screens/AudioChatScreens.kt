@@ -1,6 +1,7 @@
 ﻿package com.ium.app.ui.screens
 
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -10,8 +11,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,20 +38,22 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Subject
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -60,13 +67,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.ium.app.data.AudioTimelineSegmentUi
@@ -88,10 +98,13 @@ import com.ium.app.ui.components.IumDetailTopBar
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 @Composable
 fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: () -> Unit) {
@@ -106,21 +119,45 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
     var audioSourceLabel by remember { mutableStateOf("Qwen TTS 해설") }
     var playing by remember { mutableStateOf(false) }
     var showTranscript by remember { mutableStateOf(false) }
+    var showSpeedDialog by remember { mutableStateOf(false) }
+    var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var transcriptText by remember(artworkId) { mutableStateOf(docentText) }
     var timelineSegments by remember(artworkId) { mutableStateOf<List<TranscriptSegment>?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
+    var isScrubbing by remember { mutableStateOf(false) }
     var durationMs by remember(docentText) {
         mutableStateOf((docentText.length * 115L).coerceIn(20_000L, 180_000L).toInt())
     }
     val playerTranscriptSegments = remember(transcriptText, timelineSegments) { timelineSegments ?: transcriptSegments(transcriptText) }
     val playerTranscriptIndex = activeTranscriptIndex(playerTranscriptSegments, progress)
+    val playerTranscriptListState = rememberLazyListState()
 
     fun playFromStart() {
         val audio = player ?: return
         progress = 0f
         audio.seekTo(0)
+        audio.applyPlaybackSpeed(playbackSpeed)
         audio.start()
         playing = true
+    }
+
+    fun changePlaybackSpeed(speed: Float) {
+        playbackSpeed = speed
+        player?.applyPlaybackSpeed(speed)
+        showSpeedDialog = false
+    }
+
+    fun seekToProgress(targetProgress: Float) {
+        val audio = player ?: return
+        if (!audioReady) return
+        val safeProgress = targetProgress.coerceIn(0f, 1f)
+        val position = (durationMs * safeProgress).toInt().coerceIn(0, durationMs)
+        audio.seekTo(position)
+        progress = safeProgress
+        if (playing) {
+            audio.applyPlaybackSpeed(playbackSpeed)
+            audio.start()
+        }
     }
 
     DisposableEffect(context, artworkId) {
@@ -137,6 +174,7 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
         audioError = null
         playing = false
         progress = 0f
+        isScrubbing = false
         transcriptText = docentText
         timelineSegments = null
         player?.release()
@@ -157,13 +195,12 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
         }.onSuccess { audioGuide ->
             transcriptText = audioGuide.script.ifBlank { docentText }
             audioSourceLabel = if (audioGuide.audioUrl.startsWith("http")) "사전 생성 Qwen TTS 해설" else "실시간 Qwen TTS 해설"
-            val nextPlayer = MediaPlayer().apply {
-                setDataSource(audioGuide.audioUrl)
+            val nextPlayer = createPreparedPlayer(audioGuide.audioUrl).apply {
+                applyPlaybackSpeed(playbackSpeed)
                 setOnCompletionListener {
                     playing = false
                     progress = 1f
                 }
-                prepare()
             }
             durationMs = audioGuide.durationMs ?: nextPlayer.duration.coerceAtLeast(durationMs)
             timelineSegments = timelineSegments(audioGuide.timelineSegments, durationMs).takeIf { it.isNotEmpty() }
@@ -176,11 +213,21 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
         }
     }
 
-    LaunchedEffect(playing, durationMs) {
+    LaunchedEffect(playing, durationMs, isScrubbing) {
         while (playing) {
-            val current = player?.currentPosition ?: 0
-            progress = (current.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 0.98f)
+            if (!isScrubbing) {
+                val current = player?.currentPosition ?: 0
+                progress = (current.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 0.98f)
+            }
             delay(250)
+        }
+    }
+
+    LaunchedEffect(playerTranscriptIndex, playerTranscriptSegments.size, showTranscript) {
+        if (!showTranscript && playerTranscriptSegments.isNotEmpty()) {
+            val targetIndex = playerTranscriptIndex.coerceIn(0, playerTranscriptSegments.lastIndex)
+            delay(80)
+            playerTranscriptListState.animateScrollToItem(targetIndex)
         }
     }
 
@@ -195,6 +242,7 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
                 val position = segmentSeekPosition(durationMs, segment)
                 audio.seekTo(position)
                 progress = (position.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+                audio.applyPlaybackSpeed(playbackSpeed)
                 audio.start()
                 playing = true
             },
@@ -268,6 +316,7 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
             }
             Spacer(Modifier.height(8.dp))
             LazyColumn(
+                state = playerTranscriptListState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -294,6 +343,7 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
                                 val position = segmentSeekPosition(durationMs, segment)
                                 audio.seekTo(position)
                                 progress = (position.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                audio.applyPlaybackSpeed(playbackSpeed)
                                 audio.start()
                                 playing = true
                             }
@@ -301,14 +351,17 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
                     )
                 }
             }
-            LinearProgressIndicator(
-                progress = { progress },
+            AudioSeekBar(
+                progress = progress,
+                enabled = audioReady,
+                onScrubStart = { isScrubbing = true },
+                onProgressChange = { value -> progress = value },
+                onScrubEnd = {
+                    seekToProgress(progress)
+                    isScrubbing = false
+                },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(50)),
-                color = IumOak,
-                trackColor = Color.White.copy(alpha = 0.22f),
+                    .fillMaxWidth(),
             )
             Row(
                 Modifier
@@ -327,12 +380,23 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .border(1.dp, IumOak.copy(alpha = 0.38f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier,
                 ) {
-                    Text("1.0x", color = IumOak, style = MaterialTheme.typography.labelMedium)
+                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(3.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(3.dp))
+                                .clickable { showSpeedDialog = true }
+                                .padding(horizontal = 5.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                formatSpeed(playbackSpeed),
+                                color = Color.White.copy(alpha = 0.82f),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            )
+                        }
+                    }
                 }
                 IconButton(
                     onClick = {
@@ -353,6 +417,7 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
                             audio.pause()
                             playing = false
                         } else {
+                            audio.applyPlaybackSpeed(playbackSpeed)
                             audio.start()
                             playing = true
                         }
@@ -386,7 +451,163 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
 
         }
     }
+
+    if (showSpeedDialog) {
+        PlaybackSpeedDialog(
+            selectedSpeed = playbackSpeed,
+            onSelect = ::changePlaybackSpeed,
+            onDismiss = { showSpeedDialog = false },
+        )
+    }
 }
+
+@Composable
+private fun AudioSeekBar(
+    progress: Float,
+    enabled: Boolean,
+    onScrubStart: () -> Unit,
+    onProgressChange: (Float) -> Unit,
+    onScrubEnd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var barSize by remember { mutableStateOf(IntSize.Zero) }
+    val safeProgress = progress.coerceIn(0f, 1f)
+
+    fun updateProgress(offsetX: Float) {
+        val width = barSize.width.coerceAtLeast(1)
+        onProgressChange((offsetX / width).coerceIn(0f, 1f))
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .height(24.dp)
+            .onSizeChanged { barSize = it }
+            .pointerInput(enabled, barSize) {
+                detectTapGestures { offset ->
+                    if (!enabled) return@detectTapGestures
+                    onScrubStart()
+                    updateProgress(offset.x)
+                    onScrubEnd()
+                }
+            }
+            .pointerInput(enabled, barSize) {
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        if (enabled) {
+                            onScrubStart()
+                            updateProgress(offset.x)
+                        }
+                    },
+                    onDragEnd = {
+                        if (enabled) onScrubEnd()
+                    },
+                    onDragCancel = {
+                        if (enabled) onScrubEnd()
+                    },
+                ) { change, _ ->
+                    if (!enabled) return@detectDragGestures
+                    change.consume()
+                    updateProgress(change.position.x)
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val thumbSize = 12.dp
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = if (enabled) 0.22f else 0.14f)),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(safeProgress)
+                .height(3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(IumOak.copy(alpha = if (enabled) 1f else 0.32f)),
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = (maxWidth - thumbSize) * safeProgress)
+                .size(thumbSize)
+                .clip(CircleShape)
+                .background(IumOak.copy(alpha = if (enabled) 1f else 0.38f)),
+        )
+    }
+}
+
+@Composable
+private fun PlaybackSpeedDialog(
+    selectedSpeed: Float,
+    onSelect: (Float) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val speeds = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("재생 속도") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                speeds.forEach { speed ->
+                    TextButton(
+                        onClick = { onSelect(speed) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            formatSpeed(speed),
+                            color = if (speed == selectedSpeed) IumBrand else IumTextSecondary,
+                            fontWeight = if (speed == selectedSpeed) FontWeight.Bold else FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("닫기")
+            }
+        },
+    )
+}
+
+private fun MediaPlayer.applyPlaybackSpeed(speed: Float) {
+    runCatching {
+        playbackParams = (playbackParams ?: PlaybackParams()).setSpeed(speed)
+    }
+}
+
+private fun formatSpeed(speed: Float): String =
+    if (speed == 1f) "1.0x" else "${speed}x"
+
+private suspend fun createPreparedPlayer(audioUrl: String): MediaPlayer =
+    suspendCancellableCoroutine { continuation ->
+        val mediaPlayer = MediaPlayer()
+        continuation.invokeOnCancellation {
+            runCatching { mediaPlayer.release() }
+        }
+        try {
+            mediaPlayer.setDataSource(audioUrl)
+            mediaPlayer.setOnPreparedListener { preparedPlayer ->
+                if (continuation.isActive) {
+                    continuation.resume(preparedPlayer)
+                }
+            }
+            mediaPlayer.setOnErrorListener { failedPlayer, what, extra ->
+                if (continuation.isActive) {
+                    continuation.resumeWithException(IllegalStateException("MediaPlayer error what=$what extra=$extra"))
+                }
+                failedPlayer.release()
+                true
+            }
+            mediaPlayer.prepareAsync()
+        } catch (error: Throwable) {
+            mediaPlayer.release()
+            if (continuation.isActive) {
+                continuation.resumeWithException(error)
+            }
+        }
+    }
 
 @Composable
 private fun AudioDocentTopBar(title: String, onBack: () -> Unit) {
@@ -407,9 +628,6 @@ private fun AudioDocentTopBar(title: String, onBack: () -> Unit) {
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
         )
-        IconButton(onClick = {}) {
-            Icon(Icons.Default.MoreVert, null, tint = Color.White)
-        }
     }
 }
 
@@ -422,6 +640,15 @@ private fun DocentTranscriptScreen(
     onClose: () -> Unit,
 ) {
     val activeIndex = activeTranscriptIndex(segments, progress)
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(activeIndex, segments.size) {
+        if (segments.isNotEmpty()) {
+            val targetIndex = (activeIndex + 1).coerceIn(1, segments.size)
+            delay(80)
+            listState.animateScrollToItem(targetIndex)
+        }
+    }
 
     BackHandler(onBack = onClose)
 
@@ -452,6 +679,7 @@ private fun DocentTranscriptScreen(
             Spacer(Modifier.size(48.dp))
         }
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 16.dp),
