@@ -1,4 +1,4 @@
-package com.ium.app.ui.screens
+﻿package com.ium.app.ui.screens
 
 import android.media.MediaPlayer
 import androidx.activity.compose.BackHandler
@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.ium.app.data.AudioTimelineSegmentUi
 import com.ium.app.data.ChatMessageUi
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.data.ExplanationMode
@@ -98,11 +99,12 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
     var playing by remember { mutableStateOf(false) }
     var showTranscript by remember { mutableStateOf(false) }
     var transcriptText by remember(artworkId) { mutableStateOf(docentText) }
+    var timelineSegments by remember(artworkId) { mutableStateOf<List<TranscriptSegment>?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var durationMs by remember(docentText) {
         mutableStateOf((docentText.length * 115L).coerceIn(20_000L, 180_000L).toInt())
     }
-    val playerTranscriptSegments = remember(transcriptText) { transcriptSegments(transcriptText) }
+    val playerTranscriptSegments = remember(transcriptText, timelineSegments) { timelineSegments ?: transcriptSegments(transcriptText) }
     val playerTranscriptIndex = activeTranscriptIndex(playerTranscriptSegments, progress)
 
     fun playFromStart() {
@@ -128,6 +130,7 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
         playing = false
         progress = 0f
         transcriptText = docentText
+        timelineSegments = null
         player?.release()
         player = null
 
@@ -141,6 +144,7 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
                 script = docentText,
                 audioUrl = audioFile.absolutePath,
                 durationMs = null,
+                timelineSegments = emptyList(),
             )
         }.onSuccess { audioGuide ->
             transcriptText = audioGuide.script.ifBlank { docentText }
@@ -154,6 +158,7 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
                 prepare()
             }
             durationMs = audioGuide.durationMs ?: nextPlayer.duration.coerceAtLeast(durationMs)
+            timelineSegments = timelineSegments(audioGuide.timelineSegments, durationMs).takeIf { it.isNotEmpty() }
             player = nextPlayer
             audioReady = true
             playFromStart()
@@ -174,7 +179,7 @@ fun AudioDocentScreen(repository: DemoIumRepository, artworkId: String, onBack: 
     if (showTranscript) {
         DocentTranscriptScreen(
             artwork = artwork,
-            transcript = transcriptText,
+            segments = playerTranscriptSegments,
             progress = progress,
             onSeekToSegment = { segment ->
                 val audio = player ?: return@DocentTranscriptScreen
@@ -403,12 +408,11 @@ private fun AudioDocentTopBar(title: String, onBack: () -> Unit) {
 @Composable
 private fun DocentTranscriptScreen(
     artwork: com.ium.app.data.ArtworkUi,
-    transcript: String,
+    segments: List<TranscriptSegment>,
     progress: Float,
     onSeekToSegment: (TranscriptSegment) -> Unit,
     onClose: () -> Unit,
 ) {
-    val segments = remember(transcript) { transcriptSegments(transcript) }
     val activeIndex = activeTranscriptIndex(segments, progress)
 
     BackHandler(onBack = onClose)
@@ -518,8 +522,22 @@ private data class TranscriptSegment(
     val text: String,
     val startProgress: Float,
     val endProgress: Float,
+    val startMs: Int? = null,
+    val endMs: Int? = null,
 )
 
+private fun timelineSegments(segments: List<AudioTimelineSegmentUi>, durationMs: Int): List<TranscriptSegment> {
+    val duration = durationMs.coerceAtLeast(1)
+    return segments.map { segment ->
+        TranscriptSegment(
+            text = segment.text,
+            startProgress = (segment.startMs.toFloat() / duration).coerceIn(0f, 1f),
+            endProgress = (segment.endMs.toFloat() / duration).coerceIn(0f, 1f),
+            startMs = segment.startMs,
+            endMs = segment.endMs,
+        )
+    }
+}
 private fun transcriptSegments(text: String): List<TranscriptSegment> {
     val normalized = text.replace(Regex("\\s+"), " ").trim()
     if (normalized.isBlank()) {
@@ -549,8 +567,8 @@ private fun transcriptSegments(text: String): List<TranscriptSegment> {
 
 private fun segmentSeekPosition(durationMs: Int, segment: TranscriptSegment): Int {
     val duration = durationMs.coerceAtLeast(1)
-    val start = (duration * segment.startProgress).toInt()
-    val end = (duration * segment.endProgress).toInt()
+    val start = segment.startMs ?: (duration * segment.startProgress).toInt()
+    val end = segment.endMs ?: (duration * segment.endProgress).toInt()
     val insideSegment = (start + 120).coerceAtMost((end - 80).coerceAtLeast(start))
     return insideSegment.coerceIn(0, duration)
 }
@@ -867,3 +885,4 @@ private fun conversationSuggestions(
         .filterNot { it in askedQuestions }
         .take(3)
 }
+

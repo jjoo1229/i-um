@@ -91,10 +91,17 @@ data class SuggestedQuestionsUi(val questions: List<String>)
 
 data class AiChatAnswerUi(val answer: String)
 
+data class AudioTimelineSegmentUi(
+    val text: String,
+    val startMs: Int,
+    val endMs: Int,
+)
+
 data class AudioGuideUi(
     val script: String,
     val audioUrl: String,
     val durationMs: Int? = null,
+    val timelineSegments: List<AudioTimelineSegmentUi> = emptyList(),
 )
 
 enum class ExperienceType {
@@ -150,3 +157,4 @@ data class StoryExperienceUi(
     val successEffect: String,
     val description: String,
 )
+

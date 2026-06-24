@@ -94,12 +94,28 @@ class IumApiClient(
                 script = item.optNullableString("script") ?: "",
                 audioUrl = item.optNullableString("audioUrl") ?: "",
                 durationMs = if (item.has("durationMs") && !item.isNull("durationMs")) item.optInt("durationMs") else null,
+                timelineSegments = parseAudioTimelineSegments(item.optJSONObject("timeline")),
             )
         } finally {
             connection.disconnect()
         }
     }
 
+    private fun parseAudioTimelineSegments(timeline: JSONObject?): List<AudioTimelineSegmentUi> {
+        val segments = timeline?.optJSONArray("segments") ?: return emptyList()
+        return List(segments.length()) { index -> segments.optJSONObject(index) }
+            .filterNotNull()
+            .mapNotNull { segment ->
+                val text = segment.optNullableString("text")?.trim().orEmpty()
+                val startMs = if (segment.has("startMs") && !segment.isNull("startMs")) segment.optInt("startMs") else null
+                val endMs = if (segment.has("endMs") && !segment.isNull("endMs")) segment.optInt("endMs") else null
+                if (text.isBlank() || startMs == null || endMs == null || endMs <= startMs) {
+                    null
+                } else {
+                    AudioTimelineSegmentUi(text = text, startMs = startMs, endMs = endMs)
+                }
+            }
+    }
     private fun fetchAiExplanation(baseUrl: String, artworkId: String, mode: ExplanationMode): AiExplanationUi {
         val item = postJson(
             url = "$baseUrl/api/ai/artworks/$artworkId/explanations",
@@ -317,6 +333,7 @@ class IumApiClient(
         return value.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
     }
 }
+
 
 
 
