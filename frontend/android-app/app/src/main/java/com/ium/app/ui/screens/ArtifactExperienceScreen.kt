@@ -1,16 +1,21 @@
-package com.ium.app.ui.screens
+﻿package com.ium.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,10 +35,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.ium.app.data.ArtifactExperienceUi
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.data.ExperienceType
@@ -41,6 +51,7 @@ import com.ium.app.data.IumApiClient
 import com.ium.app.data.PuzzleExperienceUi
 import com.ium.app.data.QuizExperienceUi
 import com.ium.app.data.StoryExperienceUi
+import coil.compose.AsyncImage
 import com.ium.app.theme.IumBorderSubtle
 import com.ium.app.theme.IumBrand
 import com.ium.app.theme.IumBrandSoft
@@ -298,7 +309,18 @@ private fun PuzzleExperienceCard(
     isArtworkResolving: Boolean,
     onArtwork: (String) -> Unit,
 ) {
-    var completed by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    var completed by remember(puzzle) { mutableStateOf(false) }
+    var positions by remember(puzzle) {
+        mutableStateOf(
+            puzzle.pieces.associate { piece ->
+                piece.pieceId to Offset(piece.startX.toFloat(), piece.startY.toFloat())
+            },
+        )
+    }
+    var snappedPieces by remember(puzzle) { mutableStateOf(emptySet<String>()) }
+
+    fun assetUri(path: String): String = "file:///android_asset/$path"
 
     IumOutlinedCard(
         modifier = Modifier
@@ -310,7 +332,7 @@ private fun PuzzleExperienceCard(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                "조각 맞추기",
+                "\uC870\uAC01 \uB9DE\uCD94\uAE30",
                 style = MaterialTheme.typography.labelLarge,
                 color = IumBrand,
                 fontWeight = FontWeight.SemiBold,
@@ -322,10 +344,98 @@ private fun PuzzleExperienceCard(
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                "더미 조각 ${puzzle.pieces.size}개 / 목표 ${puzzle.totalPieces}개",
+                "\uB9DE\uCD98 \uC870\uAC01 ${snappedPieces.size}/${puzzle.totalPieces}",
                 style = MaterialTheme.typography.bodyLarge,
                 color = IumTextSecondary,
             )
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(IumSurfaceMuted),
+            ) {
+                val scale = maxWidth.value / puzzle.boardWidth.toFloat()
+                val boardHeightDp = puzzle.boardHeight * scale
+                val playHeightUnits = maxOf(
+                    puzzle.boardHeight,
+                    puzzle.pieces.maxOf { piece -> piece.startY + piece.pieceHeight } + 48,
+                )
+                val playHeightDp = playHeightUnits * scale
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(playHeightDp.dp),
+                ) {
+                    AsyncImage(
+                        model = assetUri(puzzle.boardImageUrl),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(boardHeightDp.dp),
+                    )
+
+                    puzzle.pieces.forEachIndexed { index, piece ->
+                        val position = positions[piece.pieceId]
+                            ?: Offset(piece.startX.toFloat(), piece.startY.toFloat())
+                        val isSnapped = piece.pieceId in snappedPieces
+                        val pieceWidthDp = piece.pieceWidth * scale
+                        val pieceHeightDp = piece.pieceHeight * scale
+
+                        AsyncImage(
+                            model = assetUri(piece.imageUrl),
+                            contentDescription = "\uD37C\uC990 \uC870\uAC01 ${index + 1}",
+                            modifier = Modifier
+                                .offset {
+                                    IntOffset(
+                                        (position.x * scale * density.density).toInt(),
+                                        (position.y * scale * density.density).toInt(),
+                                    )
+                                }
+                                .zIndex(if (isSnapped) 1f else 5f + index)
+                                .width(pieceWidthDp.dp)
+                                .height(pieceHeightDp.dp)
+                                .pointerInput(piece.pieceId, isSnapped, scale) {
+                                    if (!isSnapped) {
+                                        detectDragGestures(
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                val logicalDx = dragAmount.x / density.density / scale
+                                                val logicalDy = dragAmount.y / density.density / scale
+                                                val current = positions[piece.pieceId]
+                                                    ?: Offset(piece.startX.toFloat(), piece.startY.toFloat())
+                                                positions = positions + (piece.pieceId to Offset(
+                                                    current.x + logicalDx,
+                                                    current.y + logicalDy,
+                                                ))
+                                            },
+                                            onDragEnd = {
+                                                val current = positions[piece.pieceId]
+                                                    ?: Offset(piece.startX.toFloat(), piece.startY.toFloat())
+                                                val dx = current.x - piece.targetX
+                                                val dy = current.y - piece.targetY
+                                                val withinSnap = dx * dx + dy * dy <= puzzle.snapTolerance * puzzle.snapTolerance
+                                                if (withinSnap) {
+                                                    positions = positions + (piece.pieceId to Offset(
+                                                        piece.targetX.toFloat(),
+                                                        piece.targetY.toFloat(),
+                                                    ))
+                                                    val nextSnappedPieces = snappedPieces + piece.pieceId
+                                                    snappedPieces = nextSnappedPieces
+                                                    if (nextSnappedPieces.size >= puzzle.totalPieces) {
+                                                        completed = true
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    }
+                                },
+                        )
+                    }
+                }
+            }
+
             if (completed) {
                 Text(
                     puzzle.successMessage,
@@ -333,13 +443,9 @@ private fun PuzzleExperienceCard(
                     color = IumTextPrimary,
                 )
                 IumPrimaryButton(
-                    text = "작품 상세로 이어보기",
+                    text = if (isArtworkResolving) "\uC791\uD488 \uC5F0\uACB0 \uD655\uC778 \uC911" else "\uC791\uD488 \uC0C1\uC138\uB85C \uC774\uC5B4\uBCF4\uAE30",
+                    enabled = !isArtworkResolving,
                     onClick = { onArtwork(relatedArtworkId) },
-                )
-            } else {
-                IumPrimaryButton(
-                    text = "복원 완료하기",
-                    onClick = { completed = true },
                 )
             }
         }
@@ -479,3 +585,4 @@ private fun InvalidExperienceCard() {
         )
     }
 }
+

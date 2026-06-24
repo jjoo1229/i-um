@@ -30,24 +30,40 @@
       "pieces": [
         {
           "pieceId": "p1",
-          "targetX": 120,
-          "targetY": 350,
-          "imgUrl": "dummy_p1.png"
+          "targetX": 612,
+          "targetY": 587,
+          "imgUrl": "demo/puzzle/comb_pattern_piece_1.png",
+          "pieceWidth": 429,
+          "pieceHeight": 626,
+          "startX": 48,
+          "startY": 2096
         },
         {
           "pieceId": "p2",
-          "targetX": 240,
-          "targetY": 350,
-          "imgUrl": "dummy_p2.png"
+          "targetX": 293,
+          "targetY": 814,
+          "imgUrl": "demo/puzzle/comb_pattern_piece_2.png",
+          "pieceWidth": 187,
+          "pieceHeight": 219,
+          "startX": 525,
+          "startY": 2096
         },
         {
           "pieceId": "p3",
-          "targetX": 180,
-          "targetY": 500,
-          "imgUrl": "dummy_p3.png"
+          "targetX": 488,
+          "targetY": 1125,
+          "imgUrl": "demo/puzzle/comb_pattern_piece_3.png",
+          "pieceWidth": 441,
+          "pieceHeight": 255,
+          "startX": 760,
+          "startY": 2096
         }
       ],
-      "successMessage": "\uc544\ud558! \ube57\uc0b4\ubb34\ub2ac\ud1a0\uae30\ub294 \ubc14\ub2e5\uc774 \ubf40\uc871\ud574\uc11c \ubaa8\ub798\ub098 \uc9c4\ud759\uc5d0 \ubc15\uc544 \uc0ac\uc6a9\ud588\ub2f5\ub2c8\ub2e4."
+      "successMessage": "\uc544\ud558! \ube57\uc0b4\ubb34\ub2ac\ud1a0\uae30\ub294 \ubc14\ub2e5\uc774 \ubf40\uc871\ud574\uc11c \ubaa8\ub798\ub098 \uc9c4\ud759\uc5d0 \ubc15\uc544 \uc0ac\uc6a9\ud588\ub2f5\ub2c8\ub2e4.",
+      "boardImageUrl": "demo/puzzle/comb_pattern_board.png",
+      "boardWidth": 1377,
+      "boardHeight": 2048,
+      "snapTolerance": 54
     }
   },
   {

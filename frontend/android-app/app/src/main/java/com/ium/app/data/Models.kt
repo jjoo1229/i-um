@@ -124,6 +124,10 @@ data class QuizExperienceUi(
 
 data class PuzzleExperienceUi(
     val hint: String,
+    val boardImageUrl: String,
+    val boardWidth: Int,
+    val boardHeight: Int,
+    val snapTolerance: Int,
     val totalPieces: Int,
     val pieces: List<PuzzlePieceUi>,
     val successMessage: String,
@@ -133,6 +137,10 @@ data class PuzzlePieceUi(
     val pieceId: String,
     val targetX: Int,
     val targetY: Int,
+    val startX: Int,
+    val startY: Int,
+    val pieceWidth: Int,
+    val pieceHeight: Int,
     val imageUrl: String,
 )
 

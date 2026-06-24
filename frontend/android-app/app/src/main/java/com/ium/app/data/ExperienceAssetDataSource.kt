@@ -38,6 +38,10 @@ object ExperienceAssetDataSource {
 
     private fun parsePuzzle(item: JSONObject): PuzzleExperienceUi = PuzzleExperienceUi(
         hint = item.getString("hint"),
+        boardImageUrl = item.getString("boardImageUrl"),
+        boardWidth = item.getInt("boardWidth"),
+        boardHeight = item.getInt("boardHeight"),
+        snapTolerance = item.getInt("snapTolerance"),
         totalPieces = item.getInt("totalPieces"),
         pieces = item.getJSONArray("pieces").let { pieces ->
             List(pieces.length()) { index ->
@@ -46,6 +50,10 @@ object ExperienceAssetDataSource {
                     pieceId = piece.getString("pieceId"),
                     targetX = piece.getInt("targetX"),
                     targetY = piece.getInt("targetY"),
+                    startX = piece.getInt("startX"),
+                    startY = piece.getInt("startY"),
+                    pieceWidth = piece.getInt("pieceWidth"),
+                    pieceHeight = piece.getInt("pieceHeight"),
                     imageUrl = piece.getString("imgUrl"),
                 )
             }
