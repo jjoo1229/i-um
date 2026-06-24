@@ -19,7 +19,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Nfc
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -93,6 +95,11 @@ fun ArtworkListScreen(
             IumDetailTopBar(
                 title = "작품 목록",
                 onBack = onBack,
+                actions = {
+                    IconButton(onClick = { onNavigate(Screen.Search.route) }) {
+                        Icon(Icons.Default.Search, contentDescription = "검색", tint = IumBrand)
+                    }
+                },
             )
         }
         item {

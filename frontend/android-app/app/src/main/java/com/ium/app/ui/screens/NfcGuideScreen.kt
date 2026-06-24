@@ -9,6 +9,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,11 +21,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -82,6 +85,7 @@ fun NfcGuideScreen(
 
     val currentOnArtworkTag = rememberUpdatedState(onArtworkTag)
     val currentOnExperienceTag = rememberUpdatedState(onExperienceTag)
+    var showNfcHelp by remember { mutableStateOf(false) }
 
     // 2. NFC 태깅 센서 리스너 활성화
     DisposableEffect(activity) {
@@ -112,7 +116,7 @@ fun NfcGuideScreen(
 
             NfcScanGraphic()
 
-            Spacer(Modifier.height(34.dp))
+            Spacer(Modifier.height(62.dp))
 
             Text(
                 text = "작품 옆의 NFC 마크에\n휴대폰을 가까이 대주세요.",
@@ -133,7 +137,11 @@ fun NfcGuideScreen(
             Spacer(Modifier.weight(1f))
 
             Row(
-                modifier = Modifier.padding(bottom = 30.dp),
+                modifier = Modifier
+                    .padding(bottom = 30.dp)
+                    .clip(CircleShape)
+                    .clickable { showNfcHelp = true }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -150,6 +158,26 @@ fun NfcGuideScreen(
                     textAlign = TextAlign.Center,
                 )
             }
+        }
+
+        if (showNfcHelp) {
+            AlertDialog(
+                onDismissRequest = { showNfcHelp = false },
+                containerColor = Color.White,
+                title = { Text("NFC 태깅 안내") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("휴대폰 뒷면의 NFC 안테나 위치를 작품 옆 NFC 마크에 천천히 가까이 대주세요.")
+                        Text("케이스가 두껍거나 금속 링/자석이 있으면 인식이 약할 수 있습니다.")
+                        Text("인식이 안 되면 휴대폰의 NFC 기능이 켜져 있는지 확인하고, 마크 주변을 조금씩 움직여 보세요.")
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showNfcHelp = false }) {
+                        Text("확인")
+                    }
+                },
+            )
         }
     }
 }
@@ -170,28 +198,28 @@ private fun NfcScanGraphic() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(188.dp),
+            .height(256.dp),
         contentAlignment = Alignment.Center,
     ) {
         repeat(3) { index ->
             val progress = (pulse + index / 3f) % 1f
-            val size = (92 + progress * 104).dp
-            val alpha = (1f - progress).coerceIn(0f, 1f) * 0.42f
+            val size = (96 + progress * 220).dp
+            val alpha = (1f - progress).coerceIn(0f, 1f) * 0.78f
             Box(
                 modifier = Modifier
                     .size(size)
-                    .border(1.dp, IumBrand.copy(alpha = alpha), CircleShape),
+                    .border(3.dp, Color(0xFFD1D1D1).copy(alpha = alpha), CircleShape),
             )
         }
         Box(
             modifier = Modifier
-                .size(184.dp)
-                .border(1.dp, NfcScanRing.copy(alpha = 0.30f), CircleShape),
+                .size(226.dp)
+                .border(2.dp, NfcScanRing.copy(alpha = 0.42f), CircleShape),
         )
         Box(
             modifier = Modifier
-                .size(134.dp)
-                .border(1.dp, NfcScanRing.copy(alpha = 0.62f), CircleShape),
+                .size(162.dp)
+                .border(2.dp, NfcScanRing.copy(alpha = 0.72f), CircleShape),
         )
         Box(
             modifier = Modifier
@@ -204,7 +232,7 @@ private fun NfcScanGraphic() {
             Icon(
                 imageVector = Icons.Default.Nfc,
                 contentDescription = "NFC 태그",
-                tint = IumBrand,
+                tint = Color.White,
                 modifier = Modifier.size(46.dp),
             )
         }
