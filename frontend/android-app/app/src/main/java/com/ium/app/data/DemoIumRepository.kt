@@ -146,11 +146,14 @@ class DemoIumRepository {
     fun hasRemoteGoods(): Boolean = remoteGoods.isNotEmpty()
 
     fun artwork(id: String): ArtworkUi =
-        if (remoteArtworks.isNotEmpty()) {
-            remoteArtworks.firstOrNull { it.id == id } ?: remoteArtworks.first()
-        } else {
-            featuredArtworks.firstOrNull { it.id == id } ?: featuredArtworks.first()
-        }
+        remoteArtworks.firstOrNull { it.id == id }
+            ?: featuredArtworks.firstOrNull { it.id == id }
+            ?: remoteArtworks.firstOrNull()
+            ?: featuredArtworks.first()
+
+    fun experience(experienceId: String): ArtifactExperienceUi =
+        artifactExperiences.firstOrNull { it.experienceId == experienceId }
+            ?: artifactExperiences.first()
 
     fun cacheGoodsForArtwork(artworkId: String, goods: List<GoodsUi>) {
         relatedGoodsByArtwork[artworkId] = goods.map { it.copy(artworkId = artworkId) }
@@ -395,5 +398,23 @@ class DemoIumRepository {
     }
 }
 
-
+private val artifactExperiences = listOf(
+    ArtifactExperienceUi(
+        experienceId = "pensive-quiz-001",
+        title = "반가사유상 아-하 퀴즈",
+        type = ExperienceType.QUIZ,
+        relatedArtworkId = "pensive-bodhisattva",
+        locationLabel = "사유의 방",
+        quiz = QuizExperienceUi(
+            question = "반가사유상의 '반가'는 어떤 자세를 의미할까요?",
+            options = listOf(
+                "양다리를 완전히 꼬고 앉은 자세",
+                "한쪽 다리를 다른 쪽 무릎 위에 얹은 자세",
+                "서서 한쪽 손을 뺨에 댄 자세",
+            ),
+            correctAnswerIndex = 1,
+            description = "아하! '반가'는 한쪽 다리를 다른 편 무릎에 얹는 자세를 말해요.",
+        ),
+    ),
+)
 

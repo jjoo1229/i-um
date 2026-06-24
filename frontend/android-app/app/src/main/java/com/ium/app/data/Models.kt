@@ -96,3 +96,23 @@ data class AudioGuideUi(
     val audioUrl: String,
     val durationMs: Int? = null,
 )
+
+enum class ExperienceType {
+    QUIZ,
+}
+
+data class ArtifactExperienceUi(
+    val experienceId: String,
+    val title: String,
+    val type: ExperienceType,
+    val relatedArtworkId: String,
+    val locationLabel: String,
+    val quiz: QuizExperienceUi,
+)
+
+data class QuizExperienceUi(
+    val question: String,
+    val options: List<String>,
+    val correctAnswerIndex: Int,
+    val description: String,
+)

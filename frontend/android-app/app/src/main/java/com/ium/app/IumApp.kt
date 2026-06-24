@@ -30,6 +30,7 @@ import com.ium.app.navigation.Screen
 import com.ium.app.theme.IumTheme
 import com.ium.app.ui.components.IumBottomBar
 import com.ium.app.ui.screens.AiChatScreen
+import com.ium.app.ui.screens.ArtifactExperienceScreen
 import com.ium.app.ui.screens.ArtworkDetailScreen
 import com.ium.app.ui.screens.ArtworkListScreen
 import com.ium.app.ui.screens.ArtworkNoteScreen
@@ -55,6 +56,11 @@ fun Intent.extractArtworkId(): String? {
     return uri.extractArtworkId()
 }
 
+fun Intent.extractExperienceId(): String? {
+    val uri = data ?: return null
+    return uri.extractExperienceId()
+}
+
 fun Uri.extractArtworkId(): String? {
     if (scheme == "ium" && host == "artworks") return pathSegments.lastOrNull()
     if (host == "ium.app" && pathSegments.firstOrNull() == "artworks") return pathSegments.getOrNull(1)
@@ -62,12 +68,20 @@ fun Uri.extractArtworkId(): String? {
     return null
 }
 
+fun Uri.extractExperienceId(): String? {
+    if (scheme == "ium" && host == "experiences") return pathSegments.lastOrNull()
+    if (host == "ium.app" && pathSegments.firstOrNull() == "experiences") return pathSegments.getOrNull(1)
+    if (scheme == "https" && pathSegments.firstOrNull() == "experiences") return pathSegments.getOrNull(1)
+    return null
+}
+
 @Composable
-fun IumApp(nfcArtworkId: String?) {
+fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
     val navController = rememberNavController()
     val repository = remember { DemoIumRepository() }
     val context = LocalContext.current
     val activity = context as ComponentActivity
+    val mainActivity = activity as? MainActivity
     val googleAuthClient = remember(activity) { GoogleAuthClient(activity) }
     val authApiClient = remember { AuthApiClient() }
     val coroutineScope = rememberCoroutineScope()
@@ -125,6 +139,14 @@ fun IumApp(nfcArtworkId: String?) {
         currentRoute == Screen.Artworks.route ||
         currentRoute?.startsWith("artwork/") == true
 
+    LaunchedEffect(currentRoute) {
+        if (currentRoute == Screen.NfcGuide.route) {
+            mainActivity?.disableNfcIntentAbsorber()
+        } else {
+            mainActivity?.enableNfcIntentAbsorber()
+        }
+    }
+
     fun openNfcArtwork(artworkId: String) {
         navController.navigate(Screen.Artwork.route(artworkId)) {
             launchSingleTop = true
@@ -132,14 +154,33 @@ fun IumApp(nfcArtworkId: String?) {
         }
     }
 
+    fun openNfcExperience(experienceId: String) {
+        navController.navigate(Screen.Experience.route(experienceId)) {
+            launchSingleTop = true
+            popUpTo(Screen.Splash.route) { inclusive = true }
+        }
+    }
+
     LaunchedEffect(nfcArtworkId) {
-        if (nfcArtworkId != null) {
+        if (nfcArtworkId != null && currentRoute == Screen.NfcGuide.route) {
             openNfcArtwork(nfcArtworkId)
+        }
+    }
+
+    LaunchedEffect(nfcExperienceId) {
+        if (nfcExperienceId != null && currentRoute == Screen.NfcGuide.route) {
+            openNfcExperience(nfcExperienceId)
         }
     }
 
     val onNfcArtworkTag: (String) -> Unit = { artworkId ->
         navController.navigate(Screen.Artwork.route(artworkId)) {
+            launchSingleTop = true
+            popUpTo(Screen.Home.route) { saveState = true }
+        }
+    }
+    val onNfcExperienceTag: (String) -> Unit = { experienceId ->
+        navController.navigate(Screen.Experience.route(experienceId)) {
             launchSingleTop = true
             popUpTo(Screen.Home.route) { saveState = true }
         }
@@ -185,6 +226,7 @@ fun IumApp(nfcArtworkId: String?) {
                         NfcGuideScreen(
                             onMyClick = { navController.navigate(Screen.My.route) },
                             onArtworkTag = onNfcArtworkTag,
+                            onExperienceTag = onNfcExperienceTag,
                         )
                     }
                     composable(Screen.Goods.route) {
@@ -226,6 +268,17 @@ fun IumApp(nfcArtworkId: String?) {
                             fromNfc = fromNfc,
                             onBack = { navController.popBackStack() },
                             onNavigate = { navController.navigate(it) },
+                        )
+                    }
+                    composable(
+                        Screen.Experience.route,
+                        arguments = listOf(navArgument("experienceId") { type = NavType.StringType }),
+                    ) { entry ->
+                        ArtifactExperienceScreen(
+                            repository = repository,
+                            experienceId = entry.arguments?.getString("experienceId").orEmpty(),
+                            onBack = { navController.popBackStack() },
+                            onArtwork = { navController.navigate(Screen.Artwork.route(it)) },
                         )
                     }
                     composable(
@@ -330,4 +383,3 @@ fun IumApp(nfcArtworkId: String?) {
         }
     }
 }
-
