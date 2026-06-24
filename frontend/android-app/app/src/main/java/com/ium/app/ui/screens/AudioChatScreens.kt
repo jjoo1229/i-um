@@ -2,6 +2,11 @@
 
 import android.media.MediaPlayer
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,6 +57,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -713,13 +720,11 @@ fun AiChatScreen(repository: DemoIumRepository, artworkId: String, modeName: Str
                     }
                     is ChatItem.AnswerLoading -> {
                         LoadingBubble(
-                            text = "Gemini AI 답변을 생성하는 중입니다",
                             alignment = Alignment.CenterStart,
                         )
                     }
                     is ChatItem.SuggestionLoading -> {
                         LoadingBubble(
-                            text = "추천 질문을 생성하는 중입니다",
                             alignment = Alignment.CenterEnd,
                         )
                     }
@@ -819,36 +824,51 @@ private fun SuggestionQuestionGroup(
 }
 
 @Composable
-private fun LoadingBubble(text: String, alignment: Alignment) {
-    var dotCount by remember { mutableStateOf(1) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(420)
-            dotCount = if (dotCount == 3) 1 else dotCount + 1
-        }
-    }
+private fun LoadingBubble(alignment: Alignment) {
+    val brush = rememberChatSkeletonBrush()
     Box(Modifier.fillMaxWidth(), contentAlignment = alignment) {
         IumOutlinedCard {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth(0.72f)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .width(42.dp)
-                        .height(3.dp),
-                    color = IumBrand,
-                    trackColor = IumSurfaceMuted,
-                )
-                Text(
-                    text + ".".repeat(dotCount),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = IumTextSecondary,
-                )
+                repeat(3) { index ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(if (index == 2) 0.62f else 1f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(brush),
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun rememberChatSkeletonBrush(): Brush {
+    val transition = rememberInfiniteTransition(label = "chatSkeleton")
+    val translate by transition.animateFloat(
+        initialValue = -320f,
+        targetValue = 760f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "chatSkeletonTranslate",
+    )
+    return Brush.linearGradient(
+        colors = listOf(
+            IumSurfaceMuted,
+            IumSurfaceMuted.copy(alpha = 0.45f),
+            IumSurfaceMuted,
+        ),
+        start = Offset(translate, 0f),
+        end = Offset(translate + 320f, 320f),
+    )
 }
 
 private sealed class ChatItem(open val id: String) {
@@ -906,5 +926,3 @@ private fun conversationSuggestions(
         .filterNot { it in askedQuestions }
         .take(3)
 }
-
-
