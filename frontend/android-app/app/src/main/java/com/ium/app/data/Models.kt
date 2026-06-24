@@ -99,20 +99,46 @@ data class AudioGuideUi(
 
 enum class ExperienceType {
     QUIZ,
+    PUZZLE,
+    STORY,
 }
 
 data class ArtifactExperienceUi(
     val experienceId: String,
+    val artifactName: String,
     val title: String,
     val type: ExperienceType,
     val relatedArtworkId: String,
     val locationLabel: String,
-    val quiz: QuizExperienceUi,
+    val quiz: QuizExperienceUi? = null,
+    val puzzle: PuzzleExperienceUi? = null,
+    val story: StoryExperienceUi? = null,
 )
 
 data class QuizExperienceUi(
     val question: String,
     val options: List<String>,
     val correctAnswerIndex: Int,
+    val description: String,
+)
+
+data class PuzzleExperienceUi(
+    val hint: String,
+    val totalPieces: Int,
+    val pieces: List<PuzzlePieceUi>,
+    val successMessage: String,
+)
+
+data class PuzzlePieceUi(
+    val pieceId: String,
+    val targetX: Int,
+    val targetY: Int,
+    val imageUrl: String,
+)
+
+data class StoryExperienceUi(
+    val videoUrl: String,
+    val interactionPrompt: String,
+    val successEffect: String,
     val description: String,
 )

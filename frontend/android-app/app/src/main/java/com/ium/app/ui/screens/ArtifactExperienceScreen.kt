@@ -1,4 +1,4 @@
-﻿package com.ium.app.ui.screens
+package com.ium.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,11 +31,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ium.app.data.ArtifactExperienceUi
 import com.ium.app.data.DemoIumRepository
+import com.ium.app.data.ExperienceType
 import com.ium.app.data.IumApiClient
+import com.ium.app.data.PuzzleExperienceUi
+import com.ium.app.data.QuizExperienceUi
+import com.ium.app.data.StoryExperienceUi
 import com.ium.app.theme.IumBorderSubtle
 import com.ium.app.theme.IumBrand
 import com.ium.app.theme.IumBrandSoft
@@ -56,25 +61,23 @@ fun ArtifactExperienceScreen(
     onBack: () -> Unit,
     onArtwork: (String) -> Unit,
 ) {
-    val experience = remember(experienceId) { repository.experience(experienceId) }
-    val apiClient = remember { IumApiClient() }
-    var selectedIndex by remember(experienceId) { mutableIntStateOf(-1) }
-    var relatedArtworkId by remember(experienceId) { mutableStateOf<String?>(null) }
-    var isArtworkResolving by remember(experienceId) { mutableStateOf(true) }
-    val quiz = experience.quiz
-    val isAnswered = selectedIndex >= 0
-    val isCorrect = selectedIndex == quiz.correctAnswerIndex
+    val context = LocalContext.current
 
-    LaunchedEffect(experienceId) {
-        isArtworkResolving = true
+    val apiClient = remember { IumApiClient() }
+    var isArtworkResolving by remember(experienceId) { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        repository.loadExperiences(context.applicationContext)
         runCatching {
             withContext(Dispatchers.IO) { apiClient.fetchArtworks() }
         }.onSuccess { remoteArtworks ->
             repository.replaceRemoteArtworks(remoteArtworks)
         }
-        relatedArtworkId = repository.featuredArtwork().id
         isArtworkResolving = false
     }
+
+    val experience = repository.experience(experienceId)
+    var quizSelectedIndex by remember(experienceId) { mutableIntStateOf(-1) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -87,84 +90,153 @@ fun ArtifactExperienceScreen(
                 onBack = onBack,
             )
         }
-        item {
-            Column(
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    experience.locationLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = IumBrand,
-                )
-                Text(
-                    experience.title,
-                    style = MaterialTheme.typography.displayLarge,
-                    color = IumTextPrimary,
-                )
-                Text(
-                    "NFC 태깅으로 열린 짧은 체험입니다. 답을 고르면 바로 해설이 이어집니다.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = IumTextSecondary,
-                )
+
+        if (experience == null) {
+            item {
+                MissingExperienceCard(experienceId)
             }
+            return@LazyColumn
         }
+
         item {
-            IumOutlinedCard(
-                modifier = Modifier
-                    .padding(horizontal = 24.dp)
-                    .fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Default.Lightbulb,
-                            contentDescription = null,
-                            tint = IumBrand,
-                        )
-                        Text(
-                            "아-하 퀴즈",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = IumBrand,
-                            fontWeight = FontWeight.SemiBold,
+            ExperienceHeader(experience)
+        }
+
+        when (experience.type) {
+            ExperienceType.QUIZ -> {
+                val quiz = experience.quiz
+                if (quiz == null) {
+                    item { InvalidExperienceCard() }
+                } else {
+                    item {
+                        QuizExperienceCard(
+                            quiz = quiz,
+                            selectedIndex = quizSelectedIndex,
+                            onSelect = { quizSelectedIndex = it },
                         )
                     }
-                    Text(
-                        quiz.question,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = IumTextPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        quiz.options.forEachIndexed { index, option ->
-                            QuizOptionRow(
-                                text = option,
-                                selected = selectedIndex == index,
-                                isCorrectAnswer = isAnswered && index == quiz.correctAnswerIndex,
-                                isWrongSelection = isAnswered && selectedIndex == index && !isCorrect,
-                                enabled = !isAnswered,
-                                onClick = { selectedIndex = index },
+                    if (quizSelectedIndex >= 0) {
+                        item {
+                            QuizResultCard(
+                                description = quiz.description,
+                                isCorrect = quizSelectedIndex == quiz.correctAnswerIndex,
+                                relatedArtworkId = experience.relatedArtworkId,
+                                isArtworkResolving = isArtworkResolving,
+                                onArtwork = onArtwork,
                             )
                         }
                     }
                 }
             }
+            ExperienceType.PUZZLE -> {
+                val puzzle = experience.puzzle
+                item {
+                    if (puzzle == null) {
+                        InvalidExperienceCard()
+                    } else {
+                        PuzzleExperienceCard(
+                            puzzle = puzzle,
+                            relatedArtworkId = experience.relatedArtworkId,
+                            isArtworkResolving = isArtworkResolving,
+                            onArtwork = onArtwork,
+                        )
+                    }
+                }
+            }
+            ExperienceType.STORY -> {
+                val story = experience.story
+                item {
+                    if (story == null) {
+                        InvalidExperienceCard()
+                    } else {
+                        StoryExperienceCard(
+                            story = story,
+                            relatedArtworkId = experience.relatedArtworkId,
+                            isArtworkResolving = isArtworkResolving,
+                            onArtwork = onArtwork,
+                        )
+                    }
+                }
+            }
         }
-        if (isAnswered) {
-            item {
-                QuizResultCard(
-                    experience = experience,
-                    isCorrect = isCorrect,
-                    relatedArtworkId = relatedArtworkId,
-                    isArtworkResolving = isArtworkResolving,
-                    onArtwork = onArtwork,
+    }
+}
+
+@Composable
+private fun ExperienceHeader(experience: ArtifactExperienceUi) {
+    Column(
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            experience.locationLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = IumBrand,
+        )
+        Text(
+            experience.title,
+            style = MaterialTheme.typography.displayLarge,
+            color = IumTextPrimary,
+        )
+        Text(
+            "${experience.artifactName} 앞 NFC 태깅으로 열린 짧은 체험입니다.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = IumTextSecondary,
+        )
+    }
+}
+
+@Composable
+private fun QuizExperienceCard(
+    quiz: QuizExperienceUi,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    val isAnswered = selectedIndex >= 0
+    val isCorrect = selectedIndex == quiz.correctAnswerIndex
+
+    IumOutlinedCard(
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Default.Lightbulb,
+                    contentDescription = null,
+                    tint = IumBrand,
                 )
+                Text(
+                    "아-하 퀴즈",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = IumBrand,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Text(
+                quiz.question,
+                style = MaterialTheme.typography.titleLarge,
+                color = IumTextPrimary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                quiz.options.forEachIndexed { index, option ->
+                    QuizOptionRow(
+                        text = option,
+                        selected = selectedIndex == index,
+                        isCorrectAnswer = isAnswered && index == quiz.correctAnswerIndex,
+                        isWrongSelection = isAnswered && selectedIndex == index && !isCorrect,
+                        enabled = !isAnswered,
+                        onClick = { onSelect(index) },
+                    )
+                }
             }
         }
     }
@@ -220,10 +292,114 @@ private fun QuizOptionRow(
 }
 
 @Composable
+private fun PuzzleExperienceCard(
+    puzzle: PuzzleExperienceUi,
+    relatedArtworkId: String,
+    isArtworkResolving: Boolean,
+    onArtwork: (String) -> Unit,
+) {
+    var completed by remember { mutableStateOf(false) }
+
+    IumOutlinedCard(
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                "조각 맞추기",
+                style = MaterialTheme.typography.labelLarge,
+                color = IumBrand,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                puzzle.hint,
+                style = MaterialTheme.typography.titleLarge,
+                color = IumTextPrimary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                "더미 조각 ${puzzle.pieces.size}개 / 목표 ${puzzle.totalPieces}개",
+                style = MaterialTheme.typography.bodyLarge,
+                color = IumTextSecondary,
+            )
+            if (completed) {
+                Text(
+                    puzzle.successMessage,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = IumTextPrimary,
+                )
+                IumPrimaryButton(
+                    text = "작품 상세로 이어보기",
+                    onClick = { onArtwork(relatedArtworkId) },
+                )
+            } else {
+                IumPrimaryButton(
+                    text = "복원 완료하기",
+                    onClick = { completed = true },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StoryExperienceCard(
+    story: StoryExperienceUi,
+    relatedArtworkId: String,
+    isArtworkResolving: Boolean,
+    onArtwork: (String) -> Unit,
+) {
+    var interacted by remember { mutableStateOf(false) }
+
+    IumOutlinedCard(
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(IumSurfaceMuted)
+                    .clickable { interacted = true }
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (interacted) story.successEffect else story.interactionPrompt,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (interacted) IumBrand else IumTextPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            if (interacted) {
+                Text(
+                    story.description,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = IumTextPrimary,
+                )
+                IumPrimaryButton(
+                    text = "작품 상세로 이어보기",
+                    onClick = { onArtwork(relatedArtworkId) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun QuizResultCard(
-    experience: ArtifactExperienceUi,
+    description: String,
     isCorrect: Boolean,
-    relatedArtworkId: String?,
+    relatedArtworkId: String,
     isArtworkResolving: Boolean,
     onArtwork: (String) -> Unit,
 ) {
@@ -250,15 +426,56 @@ private fun QuizResultCard(
                 )
             }
             Text(
-                experience.quiz.description,
+                description,
                 style = MaterialTheme.typography.bodyLarge,
                 color = IumTextPrimary,
             )
             IumPrimaryButton(
-                text = if (isArtworkResolving) "작품 연결 확인 중" else "작품 상세로 이어보기",
-                enabled = !isArtworkResolving && relatedArtworkId != null,
-                onClick = { relatedArtworkId?.let(onArtwork) },
+                text = "작품 상세로 이어보기",
+                onClick = { onArtwork(relatedArtworkId) },
             )
         }
+    }
+}
+
+@Composable
+private fun MissingExperienceCard(experienceId: String) {
+    IumOutlinedCard(
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "체험 콘텐츠를 찾을 수 없습니다",
+                style = MaterialTheme.typography.titleLarge,
+                color = IumTextPrimary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                "NFC ID: $experienceId",
+                style = MaterialTheme.typography.bodyMedium,
+                color = IumTextSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InvalidExperienceCard() {
+    IumOutlinedCard(
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .fillMaxWidth(),
+    ) {
+        Text(
+            "체험 데이터 형식이 올바르지 않습니다.",
+            modifier = Modifier.padding(20.dp),
+            style = MaterialTheme.typography.bodyLarge,
+            color = IumTextPrimary,
+        )
     }
 }

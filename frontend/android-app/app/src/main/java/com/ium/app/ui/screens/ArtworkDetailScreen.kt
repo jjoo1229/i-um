@@ -72,8 +72,33 @@ fun ArtworkDetailScreen(
     onBack: () -> Unit,
     onNavigate: (String) -> Unit,
 ) {
-    val artwork = remember(artworkId) { repository.artwork(artworkId) }
     val apiClient = remember { IumApiClient() }
+    var loadedArtwork by remember(artworkId) { mutableStateOf(repository.remoteArtwork(artworkId)) }
+    var isArtworkLoading by remember(artworkId) { mutableStateOf(loadedArtwork == null) }
+
+    LaunchedEffect(artworkId) {
+        if (loadedArtwork == null) {
+            isArtworkLoading = true
+            runCatching {
+                withContext(Dispatchers.IO) { apiClient.fetchArtworks() }
+            }.onSuccess { remoteArtworks ->
+                repository.replaceRemoteArtworks(remoteArtworks)
+                loadedArtwork = repository.remoteArtwork(artworkId)
+            }
+            isArtworkLoading = false
+        }
+    }
+
+    val artwork = loadedArtwork
+    if (artwork == null) {
+        ArtworkUnavailableScreen(
+            artworkId = artworkId,
+            isLoading = isArtworkLoading,
+            onBack = onBack,
+        )
+        return
+    }
+
     var relatedGoods by remember(artwork.id) { mutableStateOf(repository.goodsForArtwork(artwork.id)) }
     var isBookmarked by remember(artwork.id) { mutableStateOf(repository.isNfcTagged(artwork.id)) }
 
@@ -260,6 +285,43 @@ fun ArtworkDetailScreen(
             }
             item {
                 RelatedGoodsRail(relatedGoods, repository, onNavigate)
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ArtworkUnavailableScreen(
+    artworkId: String,
+    isLoading: Boolean,
+    onBack: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        IumDetailTopBar(
+            title = "\uC791\uD488 \uC0C1\uC138",
+            onBack = onBack,
+        )
+        IumOutlinedCard(
+            modifier = Modifier
+                .padding(horizontal = 24.dp, vertical = 24.dp)
+                .fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    if (isLoading) "\uC791\uD488 \uC815\uBCF4\uB97C \uBD88\uB7EC\uC624\uB294 \uC911\uC785\uB2C8\uB2E4" else "\uC791\uD488 \uC815\uBCF4\uB97C \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = IumTextPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "\uC791\uD488 ID: $artworkId",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = IumTextSecondary,
+                )
             }
         }
     }

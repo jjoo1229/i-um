@@ -1,5 +1,6 @@
 ﻿package com.ium.app.data
 
+import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,7 @@ class DemoIumRepository {
     private val relatedGoodsByArtwork = mutableStateMapOf<String, List<GoodsUi>>()
     private val aiExplanations = mutableStateMapOf<String, String>()
     private val aiSuggestedQuestions = mutableStateMapOf<String, List<String>>()
+    private val experiences = mutableStateListOf<ArtifactExperienceUi>()
 
     val goods: List<GoodsUi>
         get() = remoteGoods
@@ -151,9 +153,16 @@ class DemoIumRepository {
             ?: remoteArtworks.firstOrNull()
             ?: featuredArtworks.first()
 
-    fun experience(experienceId: String): ArtifactExperienceUi =
-        artifactExperiences.firstOrNull { it.experienceId == experienceId }
-            ?: artifactExperiences.first()
+    fun remoteArtwork(id: String): ArtworkUi? =
+        remoteArtworks.firstOrNull { it.id == id }
+
+    fun loadExperiences(context: Context) {
+        if (experiences.isNotEmpty()) return
+        experiences.addAll(ExperienceAssetDataSource.load(context))
+    }
+
+    fun experience(experienceId: String): ArtifactExperienceUi? =
+        experiences.firstOrNull { it.experienceId == experienceId }
 
     fun cacheGoodsForArtwork(artworkId: String, goods: List<GoodsUi>) {
         relatedGoodsByArtwork[artworkId] = goods.map { it.copy(artworkId = artworkId) }
@@ -397,24 +406,3 @@ class DemoIumRepository {
         guestViewingRecords.clear()
     }
 }
-
-private val artifactExperiences = listOf(
-    ArtifactExperienceUi(
-        experienceId = "pensive-quiz-001",
-        title = "반가사유상 아-하 퀴즈",
-        type = ExperienceType.QUIZ,
-        relatedArtworkId = "pensive-bodhisattva",
-        locationLabel = "사유의 방",
-        quiz = QuizExperienceUi(
-            question = "반가사유상의 '반가'는 어떤 자세를 의미할까요?",
-            options = listOf(
-                "양다리를 완전히 꼬고 앉은 자세",
-                "한쪽 다리를 다른 쪽 무릎 위에 얹은 자세",
-                "서서 한쪽 손을 뺨에 댄 자세",
-            ),
-            correctAnswerIndex = 1,
-            description = "아하! '반가'는 한쪽 다리를 다른 편 무릎에 얹는 자세를 말해요.",
-        ),
-    ),
-)
-
