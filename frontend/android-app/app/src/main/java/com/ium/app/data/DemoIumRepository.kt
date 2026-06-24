@@ -25,6 +25,9 @@ class DemoIumRepository {
     var pendingOrder by mutableStateOf<PendingOrderUi?>(null)
         private set
 
+    private var pendingCheckoutMethod by mutableStateOf<CartDeliveryMethod?>(null)
+    private var pendingCheckoutItemIds by mutableStateOf<Set<String>>(emptySet())
+
     val isLoggedIn: Boolean
         get() = authStatus == AuthStatus.Authenticated
 
@@ -75,6 +78,8 @@ class DemoIumRepository {
     private val accountLiked = mutableStateListOf<String>()
     private val guestNotes = mutableStateMapOf<String, String>()
     private val accountNotes = mutableStateMapOf<String, String>()
+    private val guestOrders = mutableStateListOf<PendingOrderUi>()
+    private val accountOrders = mutableStateListOf<PendingOrderUi>()
     private val nfcTagged = mutableStateListOf<String>()
     private val remoteArtworks = mutableStateListOf<ArtworkUi>()
     private val remoteExhibitions = mutableStateListOf<ExhibitionUi>()
@@ -265,6 +270,18 @@ class DemoIumRepository {
         goods.firstOrNull { it.id == id }?.let { CartItemUi(it, qty) }
     }
 
+    fun prepareCheckout(method: CartDeliveryMethod, itemIds: Set<String>) {
+        pendingCheckoutMethod = method
+        pendingCheckoutItemIds = itemIds
+    }
+
+    fun checkoutItems(method: CartDeliveryMethod): List<CartItemUi> {
+        val items = cartItems(method)
+        val selectedIds = pendingCheckoutItemIds.takeIf { pendingCheckoutMethod == method && it.isNotEmpty() }
+            ?: return items
+        return items.filter { it.goods.id in selectedIds }
+    }
+
     fun cartItems(): List<CartItemUi> = (activeCart(CartDeliveryMethod.Pickup).toList() + activeCart(CartDeliveryMethod.Delivery).toList())
         .groupBy({ it.first }, { it.second })
         .mapNotNull { (id, quantities) ->
@@ -275,6 +292,34 @@ class DemoIumRepository {
 
     fun savePendingOrder(order: PendingOrderUi) {
         pendingOrder = order
+    }
+
+    fun completePendingOrder() {
+        val order = pendingOrder ?: return
+        val orders = activeOrders()
+        if (orders.none { it.orderNumber == order.orderNumber }) {
+            orders.add(0, order)
+        }
+    }
+
+    fun orderHistory(): List<PendingOrderUi> = activeOrders()
+
+    fun replaceOrderHistory(orders: List<PendingOrderUi>) {
+        val target = activeOrders()
+        target.clear()
+        target.addAll(orders)
+    }
+
+    fun orderByNumber(orderNumber: String): PendingOrderUi? =
+        activeOrders().firstOrNull { it.orderNumber == orderNumber }
+            ?: pendingOrder?.takeIf { it.orderNumber == orderNumber }
+
+    fun removePendingCheckoutItems() {
+        val method = pendingCheckoutMethod ?: pendingOrder?.method ?: return
+        val ids = pendingCheckoutItemIds.ifEmpty { pendingOrder?.itemIds.orEmpty() }
+        ids.forEach { removeFromCart(it, method) }
+        pendingCheckoutMethod = null
+        pendingCheckoutItemIds = emptySet()
     }
 
     fun toggleLike(goodsId: String) {
@@ -316,6 +361,8 @@ class DemoIumRepository {
 
     private fun activeNotes() = if (isLoggedIn) accountNotes else guestNotes
 
+    private fun activeOrders() = if (isLoggedIn) accountOrders else guestOrders
+
     private fun activeViewingRecords() = if (isLoggedIn) accountViewingRecords else guestViewingRecords
 
     private fun upsertViewingRecordNote(artworkId: String, hasNote: Boolean) {
@@ -349,6 +396,11 @@ class DemoIumRepository {
             accountNotes[artworkId] = note
         }
         guestNotes.clear()
+
+        accountOrders.addAll(0, guestOrders.filter { guestOrder ->
+            accountOrders.none { it.orderNumber == guestOrder.orderNumber }
+        })
+        guestOrders.clear()
 
         guestViewingRecords.forEach { guestRecord ->
             val index = accountViewingRecords.indexOfFirst { it.artworkId == guestRecord.artworkId }

@@ -59,6 +59,7 @@ public class PurchaseOrderController {
                             request.phone(),
                             request.pickupShopName(),
                             request.address(),
+                            request.deliveryRequest(),
                             request.paymentMethod(),
                             request.totalAmount()
                     );
@@ -85,6 +86,8 @@ public class PurchaseOrderController {
             String pickupShopName,
             @Schema(description = "배송지")
             String address,
+            @Schema(description = "배송 요청사항", example = "문 앞에 놓아주세요")
+            String deliveryRequest,
             @Schema(description = "결제수단", example = "토스페이먼츠")
             @NotBlank String paymentMethod,
             @Schema(description = "총 결제 금액", example = "45000")

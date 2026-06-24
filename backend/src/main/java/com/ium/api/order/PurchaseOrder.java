@@ -26,6 +26,7 @@ public class PurchaseOrder {
     private String phone;
     private String pickupShopName;
     private String address;
+    private String deliveryRequest;
     private String paymentMethod;
     private int totalAmount;
     private String status;
@@ -44,6 +45,7 @@ public class PurchaseOrder {
             String phone,
             String pickupShopName,
             String address,
+            String deliveryRequest,
             String paymentMethod,
             int totalAmount
     ) {
@@ -54,6 +56,7 @@ public class PurchaseOrder {
         this.phone = phone;
         this.pickupShopName = pickupShopName;
         this.address = address;
+        this.deliveryRequest = deliveryRequest;
         this.paymentMethod = paymentMethod;
         this.totalAmount = totalAmount;
         this.status = "PRODUCT_PREPARING";
@@ -94,6 +97,10 @@ public class PurchaseOrder {
 
     public String getAddress() {
         return address;
+    }
+
+    public String getDeliveryRequest() {
+        return deliveryRequest;
     }
 
     public String getPaymentMethod() {

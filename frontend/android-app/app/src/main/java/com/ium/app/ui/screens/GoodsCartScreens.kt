@@ -114,6 +114,7 @@ import com.ium.app.data.PendingOrderUi
 import com.ium.app.navigation.Screen
 import com.ium.app.theme.IumBackground
 import com.ium.app.theme.IumBrand
+import com.ium.app.theme.IumBrandDark
 import com.ium.app.theme.IumBorder
 import com.ium.app.theme.IumBorderSubtle
 import com.ium.app.theme.IumError
@@ -133,6 +134,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -889,6 +893,10 @@ fun CartScreen(
         selectedItemIds = selectedItemIds.intersect(visibleIds)
     }
 
+    BackHandler {
+        onBack()
+    }
+
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             IumDetailTopBar(
@@ -1025,7 +1033,10 @@ fun CartScreen(
             total = selectedTotal,
             buttonText = if (selectedMethod == CartDeliveryMethod.Pickup) "픽업 구매하기" else "구매하기",
             enabled = selectedVisibleIds.isNotEmpty(),
-            onClick = { if (repository.isLoggedIn) onCheckout(selectedMethod) else onLogin(selectedMethod) },
+            onClick = {
+                repository.prepareCheckout(selectedMethod, selectedVisibleIds)
+                if (repository.isLoggedIn) onCheckout(selectedMethod) else onLogin(selectedMethod)
+            },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
@@ -1474,6 +1485,7 @@ fun CheckoutScreen(
     var receiverName by remember(userName) { mutableStateOf(userName) }
     var receiverPhone by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
+    var deliveryRequest by remember { mutableStateOf("문 앞에 놓아주세요") }
     var selectedPickupShop by remember { mutableStateOf<String?>(null) }
     var pickupNameTouched by remember { mutableStateOf(false) }
     var pickupPhoneTouched by remember { mutableStateOf(false) }
@@ -1502,10 +1514,13 @@ fun CheckoutScreen(
             PendingOrderUi(
                 orderNumber = System.currentTimeMillis().toString().takeLast(9),
                 method = method,
+                items = orderItems,
+                itemIds = orderItems.map { it.goods.id }.toSet(),
                 customerName = if (isDelivery) receiverName.trim() else pickupName.trim(),
                 phone = if (isDelivery) receiverPhone.trim() else pickupPhone.trim(),
                 pickupShopName = if (isDelivery) null else pickupShopLabel(selectedPickupShop),
                 address = if (isDelivery) address.trim() else null,
+                deliveryRequest = if (isDelivery) deliveryRequest else null,
             ),
         )
     }
@@ -1569,7 +1584,10 @@ fun CheckoutScreen(
                                 placeholder = "도로명주소를 입력해 주세요",
                                 isError = addressTouched && address.isBlank(),
                             )
-                            DeliveryRequestDropdown()
+                            DeliveryRequestDropdown(
+                                selected = deliveryRequest,
+                                onSelected = { deliveryRequest = it },
+                            )
                         }
                     }
                 }
@@ -1853,10 +1871,12 @@ private fun pickupShopLabel(shopId: String?): String = when (shopId) {
 }
 
 @Composable
-private fun DeliveryRequestDropdown() {
+private fun DeliveryRequestDropdown(
+    selected: String,
+    onSelected: (String) -> Unit,
+) {
     val options = listOf("문 앞에 놓아주세요", "경비실에 맡겨주세요", "배송 전 연락주세요", "직접 받을게요")
     var expanded by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf(options.first()) }
     val density = LocalDensity.current
     var menuWidth by remember { mutableStateOf<Dp?>(null) }
 
@@ -1889,7 +1909,7 @@ private fun DeliveryRequestDropdown() {
                     DropdownMenuItem(
                         text = { Text(option) },
                         onClick = {
-                            selected = option
+                            onSelected(option)
                             expanded = false
                         },
                     )
@@ -1918,20 +1938,185 @@ private fun CheckoutAmountSection(total: Int) {
 }
 
 @Composable
+fun OrderHistoryScreen(
+    repository: DemoIumRepository,
+    onBack: () -> Unit,
+    onOrderDetail: (String) -> Unit,
+) {
+    var selectedFilter by remember { mutableStateOf<CartDeliveryMethod?>(null) }
+    val apiClient = remember { IumApiClient() }
+    val userId = repository.authSession?.user?.id ?: "demo-user"
+    BackHandler {
+        onBack()
+    }
+    LaunchedEffect(userId) {
+        runCatching {
+            withContext(Dispatchers.IO) { apiClient.fetchOrders(userId) }
+        }.onSuccess { remoteOrders ->
+            repository.replaceOrderHistory(remoteOrders)
+        }
+    }
+    val orders = repository.orderHistory()
+        .filter { order -> selectedFilter == null || order.method == selectedFilter }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(IumBackground),
+    ) {
+        IumDetailTopBar(title = "결제내역", onBack = onBack)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, top = 18.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OrderHistoryFilterChip(
+                        text = "전체",
+                        selected = selectedFilter == null,
+                        onClick = { selectedFilter = null },
+                    )
+                    OrderHistoryFilterChip(
+                        text = "픽업",
+                        selected = selectedFilter == CartDeliveryMethod.Pickup,
+                        onClick = { selectedFilter = CartDeliveryMethod.Pickup },
+                    )
+                    OrderHistoryFilterChip(
+                        text = "배송",
+                        selected = selectedFilter == CartDeliveryMethod.Delivery,
+                        onClick = { selectedFilter = CartDeliveryMethod.Delivery },
+                    )
+                }
+            }
+
+            if (orders.isEmpty()) {
+                item {
+                    IumOutlinedCard {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("결제내역이 없어요", style = MaterialTheme.typography.titleMedium, color = IumTextPrimary)
+                            Text(
+                                "굿즈를 주문하면 이곳에서 주문 상태와 상세 내역을 확인할 수 있어요.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = IumTextSecondary,
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(orders, key = { it.orderNumber }) { order ->
+                    OrderHistoryCard(order = order, onOrderDetail = { onOrderDetail(order.orderNumber) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrderHistoryFilterChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(50)
+    Text(
+        text,
+        modifier = Modifier
+            .clip(shape)
+            .background(if (selected) IumBrand else IumSurface)
+            .border(1.dp, if (selected) IumBrand else IumBorderSubtle, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = if (selected) Color.White else IumTextSecondary,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+    )
+}
+
+@Composable
+private fun OrderHistoryCard(
+    order: PendingOrderUi,
+    onOrderDetail: () -> Unit,
+) {
+    val firstItem = order.items.firstOrNull()
+    val orderName = when {
+        firstItem == null -> "주문 상품"
+        order.items.size == 1 -> firstItem.goods.name
+        else -> "${firstItem.goods.name} 외 ${order.items.size - 1}건"
+    }
+    val total = order.items.sumOf { it.goods.price * it.quantity }
+
+    IumOutlinedCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(order.status, style = MaterialTheme.typography.titleMedium, color = IumTextPrimary, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AsyncImage(
+                    model = firstItem?.goods?.imageUrl,
+                    contentDescription = firstItem?.goods?.name,
+                    modifier = Modifier
+                        .size(82.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(IumSurfaceMuted),
+                    contentScale = ContentScale.Crop,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(formatOrderHistoryDate(order.orderedAtMillis), style = MaterialTheme.typography.labelLarge, color = IumTextTertiary)
+                    Text(orderName, style = MaterialTheme.typography.titleMedium, color = IumTextPrimary, maxLines = 2)
+                    Text(formatWon(total), style = MaterialTheme.typography.titleMedium, color = IumTextPrimary, fontWeight = FontWeight.Bold)
+                    Text(
+                        "주문상세 >",
+                        modifier = Modifier.clickable(onClick = onOrderDetail),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = IumBrandDark,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatOrderHistoryDate(value: Long): String =
+    "${SimpleDateFormat("MM. dd.", Locale.KOREA).format(Date(value))} 결제"
+
+private fun orderStatusStep(status: String, isDelivery: Boolean): Int = when {
+    status.contains("픽업완료") || status.contains("픽업 완료") -> 2
+    status.contains("배송완료") || status.contains("배송 완료") -> 3
+    isDelivery && status.contains("배송중") -> 2
+    status.contains("상품") -> 1
+    else -> 0
+}
+
+@Composable
 fun OrderCompleteScreen(
     repository: DemoIumRepository,
     method: CartDeliveryMethod,
+    orderNumber: String? = null,
     onClose: () -> Unit,
     onContinueShopping: () -> Unit,
     onOrderHistory: () -> Unit,
 ) {
-    val orderItems = repository.cartItems(method)
+    val order = orderNumber?.let { repository.orderByNumber(it) } ?: repository.pendingOrder
+    val orderItems = order?.items ?: repository.checkoutItems(method)
     val total = orderItems.sumOf { it.goods.price * it.quantity }
-    val order = repository.pendingOrder
-    val orderNumber = order?.orderNumber ?: remember(method, orderItems.size, total) {
+    val displayOrderNumber = order?.orderNumber ?: remember(method, orderItems.size, total) {
         System.currentTimeMillis().toString().takeLast(9)
     }
-    val isDelivery = method == CartDeliveryMethod.Delivery
+    val displayMethod = order?.method ?: method
+    val isDelivery = displayMethod == CartDeliveryMethod.Delivery
+    val orderStatus = order?.status ?: "상품 준비중"
     val userName = order?.customerName?.takeIf { it.isNotBlank() }
         ?: repository.authSession?.user?.displayName?.takeIf { it.isNotBlank() }
         ?: "고객"
@@ -1962,15 +2147,25 @@ fun OrderCompleteScreen(
             item {
                 OrderCompleteHero(isDelivery = isDelivery)
             }
-            if (!isDelivery) {
-                item {
-                    PickupProgressSteps(currentStep = 1)
-                }
+            item {
+                OrderProgressSteps(
+                    steps = if (isDelivery) {
+                        listOf("결제완료", "상품 준비중", "배송중", "배송완료")
+                    } else {
+                        listOf("주문 접수", "상품 준비중", "픽업 완료")
+                    },
+                    currentStep = orderStatusStep(orderStatus, isDelivery),
+                    notice = if (isDelivery) {
+                        "상품이 발송되면 알림으로 알려드릴게요."
+                    } else {
+                        "픽업 준비가 완료되면 알림으로 알려드릴게요."
+                    },
+                )
             }
             item {
                 OrderCompleteItemsSection(
                     orderItems = orderItems,
-                    orderNumber = orderNumber,
+                    orderNumber = displayOrderNumber,
                     total = total,
                 )
             }
@@ -1984,6 +2179,7 @@ fun OrderCompleteScreen(
                     phone = order?.phone.orEmpty(),
                     pickupShopName = order?.pickupShopName ?: pickupShopLabel(null),
                     address = order?.address.orEmpty(),
+                    deliveryRequest = order?.deliveryRequest.orEmpty(),
                 )
             }
         }
@@ -1992,7 +2188,7 @@ fun OrderCompleteScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 24.dp, top = 12.dp, end = 24.dp, bottom = 0.dp),
+                    .padding(start = 24.dp, top = 6.dp, end = 24.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 IumPrimaryButton(
@@ -2037,8 +2233,11 @@ private fun OrderCompleteHero(isDelivery: Boolean) {
 }
 
 @Composable
-private fun PickupProgressSteps(currentStep: Int) {
-    val steps = listOf("주문 접수", "상품 준비중", "픽업 완료")
+private fun OrderProgressSteps(
+    steps: List<String>,
+    currentStep: Int,
+    notice: String,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             steps.forEachIndexed { index, _ ->
@@ -2076,7 +2275,7 @@ private fun PickupProgressSteps(currentStep: Int) {
                 .padding(horizontal = 14.dp, vertical = 11.dp),
         ) {
             Text(
-                "픽업 준비가 완료되면 알림으로 알려드릴게요.",
+                notice,
                 style = MaterialTheme.typography.labelSmall,
                 color = IumBrand,
                 fontWeight = FontWeight.SemiBold,
@@ -2173,6 +2372,7 @@ private fun OrderCompleteReceiveSection(
     phone: String,
     pickupShopName: String,
     address: String,
+    deliveryRequest: String,
 ) {
     val formattedPhone = formatPhoneNumber(phone).ifBlank { "주문서에 입력한 연락처" }
 
@@ -2181,7 +2381,7 @@ private fun OrderCompleteReceiveSection(
             OrderCompleteInfoRow("받으시는 분", userName)
             OrderCompleteInfoRow("연락처", formattedPhone)
             OrderCompleteInfoRow("배송지", address.ifBlank { "주문서에 입력한 배송지" })
-            OrderCompleteInfoRow("배송 요청사항", "요청사항 없음")
+            OrderCompleteInfoRow("배송 요청사항", deliveryRequest.ifBlank { "요청사항 없음" })
         } else {
             OrderCompleteInfoRow("예약자명", userName)
             OrderCompleteInfoRow("연락처", formattedPhone)
@@ -2369,6 +2569,8 @@ fun TossPaymentScreen(
                                         }.onFailure { error ->
                                             message = "주문 저장에 실패했어요. ${error.message.orEmpty()}"
                                         }.onSuccess {
+                                            repository.completePendingOrder()
+                                            repository.removePendingCheckoutItems()
                                             onPaymentFinished()
                                         }
                                     }

@@ -206,6 +206,62 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
                 }
             }
             item {
+                Text("주문 관리", style = MaterialTheme.typography.displayMedium)
+            }
+            item {
+                val orders = repository.orderHistory()
+                val latestOrder = orders.firstOrNull()
+                IumOutlinedCard(onClick = { onNavigate(Screen.OrderHistory.route) }) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(IumBrandSoft),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Outlined.ShoppingBag,
+                                contentDescription = null,
+                                tint = IumBrand,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("결제내역", style = MaterialTheme.typography.titleMedium, color = IumTextPrimary)
+                                Text(
+                                    "${orders.size}건",
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(IumBrandSoft.copy(alpha = 0.72f))
+                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = IumBrand,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Text(
+                                latestOrder?.let { "최근 주문 ${it.status} · ${it.method.label}" } ?: "픽업/배송 주문 상태를 확인해 보세요.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = IumTextSecondary,
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "결제내역 보기",
+                            tint = IumBrand,
+                        )
+                    }
+                }
+            }
+            item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
