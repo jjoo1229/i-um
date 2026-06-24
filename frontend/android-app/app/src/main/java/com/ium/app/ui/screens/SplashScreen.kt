@@ -1,5 +1,6 @@
-package com.ium.app.ui.screens
+﻿package com.ium.app.ui.screens
 
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -14,14 +15,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowInsetsControllerCompat
 import coil.compose.AsyncImage
 import com.ium.app.data.DemoImages
 import com.ium.app.theme.IumBrandDark
@@ -31,6 +36,30 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
+    val activity = LocalContext.current as? Activity
+    
+    // 시스템 바 아이콘 색상 제어 (진초록 배경을 위해 흰색으로 설정)
+    DisposableEffect(activity) {
+        val window = activity?.window
+        if (window != null) {
+            val insetsController = WindowInsetsControllerCompat(window, window.decorView)
+            val previousIsLightStatus = insetsController.isAppearanceLightStatusBars
+            val previousIsLightNavigation = insetsController.isAppearanceLightNavigationBars
+
+            // false로 설정하면 어두운 배경에서 아이콘이 흰색으로 나옵니다.
+            insetsController.isAppearanceLightStatusBars = false
+            insetsController.isAppearanceLightNavigationBars = false
+
+            onDispose {
+                // 스플래시가 끝나면 원래 상태로 복구
+                insetsController.isAppearanceLightStatusBars = previousIsLightStatus
+                insetsController.isAppearanceLightNavigationBars = previousIsLightNavigation
+            }
+        } else {
+            onDispose {}
+        }
+    }
+
     LaunchedEffect(Unit) {
         delay(2200)
         onFinished()
@@ -65,7 +94,7 @@ fun SplashScreen(onFinished: () -> Unit) {
             Text(
                 "이음",
                 style = MaterialTheme.typography.displayLarge,
-                color = androidx.compose.ui.graphics.Color.White,
+                color = Color.White,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
@@ -77,7 +106,7 @@ fun SplashScreen(onFinished: () -> Unit) {
             Text(
                 "작품 앞에서 바로 이어지는\nAI 전시 도슨트",
                 style = MaterialTheme.typography.bodyMedium,
-                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.75f),
+                color = Color.White.copy(alpha = 0.75f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 32.dp),
             )

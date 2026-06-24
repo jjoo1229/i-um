@@ -3,10 +3,15 @@
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -27,6 +33,7 @@ import com.ium.app.data.AuthApiClient
 import com.ium.app.data.CartDeliveryMethod
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.navigation.Screen
+import com.ium.app.theme.IumBrandDark
 import com.ium.app.theme.IumTheme
 import com.ium.app.ui.components.IumBottomBar
 import com.ium.app.ui.screens.AiChatScreen
@@ -136,11 +143,14 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
     }
 
     val showBottomBar = currentRoute in Screen.bottomTabs.map { it.route } ||
-        currentRoute == Screen.Artworks.route ||
-        currentRoute?.startsWith("artwork/") == true
+            currentRoute == Screen.Artworks.route ||
+            currentRoute?.startsWith("artwork/") == true
+
+    val isNfcScreen = currentRoute == Screen.NfcGuide.route
+    val isSplashScreen = currentRoute == null || currentRoute == Screen.Splash.route
 
     LaunchedEffect(currentRoute) {
-        if (currentRoute == Screen.NfcGuide.route) {
+        if (isNfcScreen) {
             mainActivity?.disableNfcIntentAbsorber()
         } else {
             mainActivity?.enableNfcIntentAbsorber()
@@ -162,13 +172,13 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
     }
 
     LaunchedEffect(nfcArtworkId) {
-        if (nfcArtworkId != null && currentRoute == Screen.NfcGuide.route) {
+        if (nfcArtworkId != null && isNfcScreen) {
             openNfcArtwork(nfcArtworkId)
         }
     }
 
     LaunchedEffect(nfcExperienceId) {
-        if (nfcExperienceId != null && currentRoute == Screen.NfcGuide.route) {
+        if (nfcExperienceId != null && isNfcScreen) {
             openNfcExperience(nfcExperienceId)
         }
     }
@@ -186,8 +196,28 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
         }
     }
     IumTheme {
-        Surface(modifier = Modifier.fillMaxSize()) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = when {
+                isSplashScreen -> IumBrandDark
+                // NFC 화면일 때는 기본 서페이스 색상(흰색 계열)을 깔아서 하단 시스템바 영역의 흰색을 유지합니다.
+                isNfcScreen -> MaterialTheme.colorScheme.surface
+                else -> MaterialTheme.colorScheme.surface
+            }
+        ) {
             Scaffold(
+                containerColor = when {
+                    isSplashScreen -> IumBrandDark
+                    // 콘텐츠가 노출되는 스크린 영역 내부만 검은색으로 밀어줍니다.
+                    isNfcScreen -> Color.Black
+                    else -> MaterialTheme.colorScheme.background
+                },
+                // NFC 화면일 때는 상단 상태바만 끝까지 확장(뚫기)하고, 하단 내비바 영역은 시스템 윈도우 인셋을 유지시킵니다.
+                contentWindowInsets = when {
+                    isSplashScreen -> WindowInsets(0, 0, 0, 0)
+                    isNfcScreen -> WindowInsets.statusBars
+                    else -> ScaffoldDefaults.contentWindowInsets
+                },
                 bottomBar = {
                     if (showBottomBar) {
                         IumBottomBar(currentRoute) { screen ->
@@ -210,7 +240,12 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
                 NavHost(
                     navController = navController,
                     startDestination = Screen.Splash.route,
-                    modifier = Modifier.padding(padding),
+                    // NFC 화면일 때는 Scaffold가 하단 내비게이션 바 영역에 부여한 하단 패딩만 적용받도록 제어합니다.
+                    modifier = when {
+                        isSplashScreen -> Modifier.fillMaxSize()
+                        isNfcScreen -> Modifier.padding(bottom = padding.calculateBottomPadding())
+                        else -> Modifier.padding(padding)
+                    },
                 ) {
                     composable(Screen.Splash.route) {
                         SplashScreen {
@@ -278,7 +313,16 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
                             repository = repository,
                             experienceId = entry.arguments?.getString("experienceId").orEmpty(),
                             onBack = { navController.popBackStack() },
-                            onArtwork = { navController.navigate(Screen.Artwork.route(it)) },
+                            onArtwork = { artworkId ->
+                                navController.navigate(Screen.NfcGuide.route) {
+                                    launchSingleTop = true
+                                    popUpTo(Screen.Home.route) { saveState = true }
+                                    restoreState = true
+                                }
+                                navController.navigate(Screen.Artwork.route(artworkId)) {
+                                    launchSingleTop = true
+                                }
+                            },
                         )
                     }
                     composable(

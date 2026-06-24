@@ -1,6 +1,12 @@
-package com.ium.app.ui.screens
+﻿package com.ium.app.ui.screens
 
 import android.app.Activity
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,13 +23,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.Nfc
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,10 +35,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowInsetsControllerCompat
 import com.ium.app.disableArtworkNfcReader
 import com.ium.app.enableIumNfcReader
 import com.ium.app.theme.IumBrand
-import com.ium.app.ui.components.IumBrandHeader
 
 private val NfcScanBackground = Color.Black
 private val NfcScanRing = Color(0xFF272727)
@@ -50,9 +53,37 @@ fun NfcGuideScreen(
     onExperienceTag: (String) -> Unit,
 ) {
     val activity = LocalContext.current as? Activity
+
+    // 1. 시스템 바 아이콘/글자 색상 제어 전용 디스포저블
+    DisposableEffect(activity) {
+        val window = activity?.window
+        if (window != null) {
+            val insetsController = WindowInsetsControllerCompat(window, window.decorView)
+
+            // 기존 상태 백업
+            val previousIsLightStatus = insetsController.isAppearanceLightStatusBars
+            val previousIsLightNavigation = insetsController.isAppearanceLightNavigationBars
+
+            // 상단 상태바: 검은색 배경에 맞게 아이콘/글자색을 흰색(false)으로 고정
+            insetsController.isAppearanceLightStatusBars = false
+
+            // 하단 시스템바: 앱의 탭바가 하얀색이므로 시스템 버튼들을 어두운 색(true)으로 유지
+            insetsController.isAppearanceLightNavigationBars = true
+
+            onDispose {
+                // 화면을 벗어날 때 원래 상태로 복구
+                insetsController.isAppearanceLightStatusBars = previousIsLightStatus
+                insetsController.isAppearanceLightNavigationBars = previousIsLightNavigation
+            }
+        } else {
+            onDispose {}
+        }
+    }
+
     val currentOnArtworkTag = rememberUpdatedState(onArtworkTag)
     val currentOnExperienceTag = rememberUpdatedState(onExperienceTag)
 
+    // 2. NFC 태깅 센서 리스너 활성화
     DisposableEffect(activity) {
         activity?.enableIumNfcReader(
             onArtworkTag = { artworkId -> currentOnArtworkTag.value(artworkId) },
@@ -61,21 +92,23 @@ fun NfcGuideScreen(
         onDispose { activity?.disableArtworkNfcReader() }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        IumBrandHeader(
-            onMenuClick = {},
-            onActionClick = onMyClick,
-            actionIcon = Icons.Default.Person,
-            actionLabel = "마이",
-        )
+    // 3. 최상위 레이아웃
+    // IumApp.kt 단에서 이미 상하단 인셋 패딩 분기 및 조절을 완벽하게 끝냈기 때문에,
+    // 이 스크린에서는 복잡한 패딩 계산 없이 전체를 가득 채워주기만 하면 됩니다.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NfcScanBackground)
+    ) {
+        // 내부 콘텐츠 정렬 및 좌우 여백 부여
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(NfcScanBackground)
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(122.dp))
+            // 상단 상태바 영역과 그래픽 사이의 여백 확보
+            Spacer(Modifier.height(100.dp))
 
             NfcScanGraphic()
 
@@ -123,21 +156,42 @@ fun NfcGuideScreen(
 
 @Composable
 private fun NfcScanGraphic() {
+    val transition = rememberInfiniteTransition(label = "nfcPulse")
+    val pulse by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "nfcPulseProgress",
+    )
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(188.dp),
         contentAlignment = Alignment.Center,
     ) {
+        repeat(3) { index ->
+            val progress = (pulse + index / 3f) % 1f
+            val size = (92 + progress * 104).dp
+            val alpha = (1f - progress).coerceIn(0f, 1f) * 0.42f
+            Box(
+                modifier = Modifier
+                    .size(size)
+                    .border(1.dp, IumBrand.copy(alpha = alpha), CircleShape),
+            )
+        }
         Box(
             modifier = Modifier
                 .size(184.dp)
-                .border(1.dp, NfcScanRing.copy(alpha = 0.42f), CircleShape),
+                .border(1.dp, NfcScanRing.copy(alpha = 0.30f), CircleShape),
         )
         Box(
             modifier = Modifier
                 .size(134.dp)
-                .border(1.dp, NfcScanRing.copy(alpha = 0.82f), CircleShape),
+                .border(1.dp, NfcScanRing.copy(alpha = 0.62f), CircleShape),
         )
         Box(
             modifier = Modifier
