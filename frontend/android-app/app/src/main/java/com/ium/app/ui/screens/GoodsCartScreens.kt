@@ -1,6 +1,10 @@
 package com.ium.app.ui.screens
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -1965,6 +1969,7 @@ fun TossPaymentScreen(
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                             val url = request.url.toString()
                             return handleTossPaymentUrl(
+                                context = context,
                                 url = url,
                                 onSuccess = {
                                     message = "결제가 완료되었어요."
@@ -2006,6 +2011,7 @@ fun TossPaymentScreen(
 }
 
 private fun handleTossPaymentUrl(
+    context: Context,
     url: String,
     onSuccess: () -> Unit,
     onFail: (String) -> Unit,
@@ -2019,7 +2025,58 @@ private fun handleTossPaymentUrl(
             onFail("결제가 완료되지 않았어요. 다시 시도해 주세요.")
             true
         }
+        url.startsWith("intent://") -> {
+            openExternalPaymentIntent(context, url, onFail)
+            true
+        }
+        !url.startsWith("http://") && !url.startsWith("https://") -> {
+            openExternalPaymentScheme(context, url, onFail)
+            true
+        }
         else -> false
+    }
+}
+
+private fun openExternalPaymentIntent(
+    context: Context,
+    url: String,
+    onFail: (String) -> Unit,
+) {
+    runCatching {
+        val intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            component = null
+            selector = null
+        }
+        val fallbackUrl = intent.getStringExtra("browser_fallback_url")
+        try {
+            context.startActivity(intent)
+        } catch (error: ActivityNotFoundException) {
+            if (fallbackUrl != null) {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)))
+            } else {
+                val packageName = intent.`package`
+                if (packageName != null) {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName")))
+                } else {
+                    throw error
+                }
+            }
+        }
+    }.onFailure {
+        onFail("결제 앱을 열 수 없어요. 토스 또는 결제 앱 설치 상태를 확인해 주세요.")
+    }
+}
+
+private fun openExternalPaymentScheme(
+    context: Context,
+    url: String,
+    onFail: (String) -> Unit,
+) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }.onFailure {
+        onFail("결제 앱을 열 수 없어요. 토스 또는 결제 앱 설치 상태를 확인해 주세요.")
     }
 }
 
