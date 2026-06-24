@@ -25,10 +25,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,7 +58,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,6 +67,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -112,6 +114,7 @@ import com.ium.app.theme.IumTextPrimary
 import com.ium.app.theme.IumTextSecondary
 import com.ium.app.theme.IumTextTertiary
 import com.ium.app.ui.components.IumBrandHeader
+import com.ium.app.ui.components.IumConfirmDialog
 import com.ium.app.ui.components.IumDetailTopBar
 import com.ium.app.ui.components.IumInfoBanner
 import com.ium.app.ui.components.IumOutlinedCard
@@ -1038,50 +1041,34 @@ fun CartScreen(
     }
 
     if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("선택 상품 삭제") },
-            text = { Text("선택된 상품을 삭제하시겠어요?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val idsToDelete = selectedVisibleIds
-                        idsToDelete.forEach { repository.removeFromCart(it, selectedMethod) }
-                        selectedItemIds = selectedItemIds - idsToDelete
-                        showDeleteDialog = false
-                    },
-                ) {
-                    Text("확인")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("취소")
-                }
+        IumConfirmDialog(
+            title = "선택 상품 삭제",
+            message = "선택된 상품을 삭제하시겠어요?",
+            dismissLabel = "취소",
+            confirmLabel = "삭제",
+            confirmColor = IumError,
+            onDismiss = { showDeleteDialog = false },
+            onConfirm = {
+                val idsToDelete = selectedVisibleIds
+                idsToDelete.forEach { repository.removeFromCart(it, selectedMethod) }
+                selectedItemIds = selectedItemIds - idsToDelete
+                showDeleteDialog = false
             },
         )
     }
 
     pendingDeleteItemId?.let { goodsId ->
-        AlertDialog(
-            onDismissRequest = { pendingDeleteItemId = null },
-            title = { Text("상품 삭제") },
-            text = { Text("해당 상품을 삭제하시겠어요?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        repository.removeFromCart(goodsId, selectedMethod)
-                        selectedItemIds = selectedItemIds - goodsId
-                        pendingDeleteItemId = null
-                    },
-                ) {
-                    Text("확인")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteItemId = null }) {
-                    Text("취소")
-                }
+        IumConfirmDialog(
+            title = "상품 삭제",
+            message = "해당 상품을 삭제하시겠어요?",
+            dismissLabel = "취소",
+            confirmLabel = "삭제",
+            confirmColor = IumError,
+            onDismiss = { pendingDeleteItemId = null },
+            onConfirm = {
+                repository.removeFromCart(goodsId, selectedMethod)
+                selectedItemIds = selectedItemIds - goodsId
+                pendingDeleteItemId = null
             },
         )
     }
@@ -1307,6 +1294,7 @@ private fun CartCheckoutBottomBar(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CartDeliveryMethodDialog(
     currentMethod: CartDeliveryMethod,
@@ -1318,41 +1306,146 @@ private fun CartDeliveryMethodDialog(
         mutableStateOf(if (currentMethod == CartDeliveryMethod.Pickup) CartDeliveryMethod.Delivery else CartDeliveryMethod.Pickup)
     }
     var keepInCurrentCart by remember { mutableStateOf(false) }
+    val keepCartLabel = if (currentMethod == CartDeliveryMethod.Pickup) {
+        "픽업 장바구니에도 담아두기"
+    } else {
+        "배송 장바구니에도 담아두기"
+    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("배송방법 변경") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("선택한 ${selectedCount}개 상품의 배송방법을 선택해 주세요.", style = MaterialTheme.typography.bodyMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CheckoutModeButton("픽업", selected = targetMethod == CartDeliveryMethod.Pickup, modifier = Modifier.weight(1f)) {
+        sheetState = sheetState,
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = IumSurface,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets(0.dp) },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 24.dp, top = 28.dp, end = 24.dp, bottom = 18.dp),
+        ) {
+            Text(
+                "배송방법 변경",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Bold,
+                color = IumTextPrimary,
+            )
+            Spacer(Modifier.height(18.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "선택한 ${selectedCount}개 상품의 배송방법을 선택해 주세요.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = IumTextSecondary,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    DeliveryMethodRadioOption(
+                        text = "픽업",
+                        selected = targetMethod == CartDeliveryMethod.Pickup,
+                        onClick = {
                         targetMethod = CartDeliveryMethod.Pickup
-                    }
-                    CheckoutModeButton("배송", selected = targetMethod == CartDeliveryMethod.Delivery, modifier = Modifier.weight(1f)) {
+                        },
+                    )
+                    DeliveryMethodRadioOption(
+                        text = "배송",
+                        selected = targetMethod == CartDeliveryMethod.Delivery,
+                        onClick = {
                         targetMethod = CartDeliveryMethod.Delivery
-                    }
+                        },
+                    )
                 }
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Checkbox(checked = keepInCurrentCart, onCheckedChange = { keepInCurrentCart = it })
-                    Text("기존 장바구니에도 담아두기", style = MaterialTheme.typography.bodyMedium, color = IumTextPrimary)
+                    Checkbox(
+                        checked = keepInCurrentCart,
+                        onCheckedChange = { keepInCurrentCart = it },
+                        modifier = Modifier.size(32.dp),
+                    )
+                    Text(keepCartLabel, style = MaterialTheme.typography.bodyMedium, color = IumTextPrimary)
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(targetMethod, keepInCurrentCart) }) {
-                Text("변경")
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CartSheetActionButton(
+                    text = "취소",
+                    background = IumSurfaceMuted,
+                    contentColor = IumTextSecondary,
+                    modifier = Modifier.weight(1f),
+                    onClick = onDismiss,
+                )
+                CartSheetActionButton(
+                    text = "변경",
+                    background = IumBrand,
+                    contentColor = Color.White,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onConfirm(targetMethod, keepInCurrentCart) },
+                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("취소")
-            }
-        },
-    )
+        }
+    }
+}
+
+@Composable
+private fun CartSheetActionButton(
+    text: String,
+    background: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(background)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            modifier = Modifier.padding(horizontal = 12.dp),
+            style = MaterialTheme.typography.labelLarge,
+            color = contentColor,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+private fun DeliveryMethodRadioOption(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (selected) IumTextPrimary else IumTextSecondary,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
+    }
 }
 @Composable
 fun CheckoutScreen(
@@ -1797,20 +1890,13 @@ private fun UnsavedOrderConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("주문을 중단할까요?") },
-        text = { Text("주문 정보가 저장되지 않을 수 있습니다.") },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text("확인")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("취소")
-            }
-        },
+    IumConfirmDialog(
+        title = "주문을 중단할까요?",
+        message = "주문 정보가 저장되지 않을 수 있습니다.",
+        dismissLabel = "계속 작성",
+        confirmLabel = "나가기",
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
     )
 }
 

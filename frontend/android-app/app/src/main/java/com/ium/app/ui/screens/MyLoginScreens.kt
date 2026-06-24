@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +72,7 @@ import com.ium.app.theme.IumTextPrimary
 import com.ium.app.theme.IumTextSecondary
 import com.ium.app.theme.IumTextTertiary
 import com.ium.app.ui.components.IumDetailTopBar
+import com.ium.app.ui.components.IumConfirmDialog
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
 import com.ium.app.ui.components.LoginCloseButton
@@ -306,35 +306,16 @@ fun SettingsScreen(repository: DemoIumRepository, onBack: () -> Unit) {
     }
 
     if (showLogoutDialog) {
-        AlertDialog(
-            onDismissRequest = { showLogoutDialog = false },
-            title = { Text("로그아웃", style = MaterialTheme.typography.titleLarge) },
-            text = { Text("로그아웃 하시겠습니까?", style = MaterialTheme.typography.bodyMedium) },
-            dismissButton = {
-                Text(
-                    "취소",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = IumTextSecondary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { showLogoutDialog = false }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                )
-            },
-            confirmButton = {
-                Text(
-                    "확인",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = IumBrand,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            showLogoutDialog = false
-                            repository.logout()
-                            onBack()
-                        }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                )
+        IumConfirmDialog(
+            title = "로그아웃",
+            message = "로그아웃 하시겠습니까?",
+            dismissLabel = "취소",
+            confirmLabel = "확인",
+            onDismiss = { showLogoutDialog = false },
+            onConfirm = {
+                showLogoutDialog = false
+                repository.logout()
+                onBack()
             },
         )
     }
