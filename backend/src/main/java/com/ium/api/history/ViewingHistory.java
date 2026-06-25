@@ -51,4 +51,9 @@ public class ViewingHistory {
     public String getSource() {
         return source;
     }
+
+    public void refresh(Instant viewedAt, String source) {
+        this.viewedAt = viewedAt;
+        this.source = source;
+    }
 }

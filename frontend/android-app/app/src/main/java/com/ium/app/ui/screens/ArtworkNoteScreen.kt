@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.ium.app.data.DemoIumRepository
+import com.ium.app.data.IumApiClient
 import com.ium.app.theme.IumBackground
 import com.ium.app.theme.IumBorder
 import com.ium.app.theme.IumBorderSubtle
@@ -50,6 +52,9 @@ import com.ium.app.theme.IumTextSecondary
 import com.ium.app.theme.IumTextTertiary
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ArtworkNoteScreen(
@@ -58,6 +63,8 @@ fun ArtworkNoteScreen(
     onBack: () -> Unit,
 ) {
     val artwork = remember(artworkId) { repository.artwork(artworkId) }
+    val apiClient = remember { IumApiClient() }
+    val scope = rememberCoroutineScope()
     var note by remember(artworkId) {
         mutableStateOf(repository.noteForArtwork(artworkId))
     }
@@ -172,7 +179,14 @@ fun ArtworkNoteScreen(
                     text = "메모 저장",
                     onClick = {
                         repository.saveArtworkNote(artwork.id, note)
-                        onBack()
+                        scope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    apiClient.saveArtworkNote(repository.currentUserId, artwork.id, note)
+                                }
+                            }
+                            onBack()
+                        }
                     },
                 )
             }

@@ -21,11 +21,17 @@ public class ViewingHistoryService {
 
     @Transactional
     public ViewingHistory record(String userId, String artworkId) {
-        return viewingHistory.save(new ViewingHistory(
-                users.findById(userId).orElseThrow(() -> new EntityNotFoundException("User not found: " + userId)),
-                artworks.findById(artworkId).orElseThrow(() -> new EntityNotFoundException("Artwork not found: " + artworkId)),
-                Instant.now(),
-                "NFC"
-        ));
+        Instant now = Instant.now();
+        return viewingHistory.findByUserAccountIdAndArtworkId(userId, artworkId)
+                .map(existing -> {
+                    existing.refresh(now, "NFC");
+                    return viewingHistory.save(existing);
+                })
+                .orElseGet(() -> viewingHistory.save(new ViewingHistory(
+                        users.findById(userId).orElseThrow(() -> new EntityNotFoundException("User not found: " + userId)),
+                        artworks.findById(artworkId).orElseThrow(() -> new EntityNotFoundException("Artwork not found: " + artworkId)),
+                        now,
+                        "NFC"
+                )));
     }
 }

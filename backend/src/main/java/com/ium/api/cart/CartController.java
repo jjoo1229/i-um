@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -39,9 +40,13 @@ public class CartController {
     @Operation(summary = "장바구니 조회", description = "MVP용 사용자 헤더 기준으로 장바구니 항목을 최신순으로 조회합니다.")
     List<CartItem> list(
             @Parameter(description = "MVP용 데모 사용자 ID", example = "demo-user")
-            @RequestHeader(name = "X-Demo-User-Id", defaultValue = "demo-user") String userId
+            @RequestHeader(name = "X-Demo-User-Id", defaultValue = "demo-user") String userId,
+            @RequestParam(name = "method", required = false) String method
     ) {
-        return cartItems.findByUserAccountIdOrderByIdDesc(userId);
+        if (method == null || method.isBlank()) {
+            return cartItems.findByUserAccountIdOrderByIdDesc(userId);
+        }
+        return cartItems.findByUserAccountIdAndDeliveryMethodOrderByIdDesc(userId, normalizeMethod(method));
     }
 
     @PostMapping("/items")
@@ -51,7 +56,8 @@ public class CartController {
             @RequestHeader(name = "X-Demo-User-Id", defaultValue = "demo-user") String userId,
             @Valid @RequestBody AddCartItemRequest request
     ) {
-        return cartItems.findByUserAccountIdAndGoodsId(userId, request.goodsId())
+        String method = normalizeMethod(request.method());
+        return cartItems.findByUserAccountIdAndGoodsIdAndDeliveryMethod(userId, request.goodsId(), method)
                 .map(existing -> {
                     existing.increase(request.quantity());
                     return cartItems.save(existing);
@@ -59,7 +65,8 @@ public class CartController {
                 .orElseGet(() -> cartItems.save(new CartItem(
                         users.findById(userId).orElseThrow(() -> new EntityNotFoundException("User not found: " + userId)),
                         goods.findById(request.goodsId()).orElseThrow(() -> new EntityNotFoundException("Goods not found: " + request.goodsId())),
-                        request.quantity()
+                        request.quantity(),
+                        method
                 )));
     }
 
@@ -85,7 +92,9 @@ public class CartController {
             @Schema(description = "담을 굿즈 ID", example = "monet-scarf")
             @NotBlank String goodsId,
             @Schema(description = "담을 수량", example = "1")
-            @Min(1) int quantity
+            @Min(1) int quantity,
+            @Schema(description = "장바구니 방식", example = "Pickup")
+            String method
     ) {
     }
 
@@ -93,5 +102,12 @@ public class CartController {
             @Schema(description = "변경할 수량", example = "2")
             @Min(1) int quantity
     ) {
+    }
+
+    private String normalizeMethod(String method) {
+        if (method == null || method.isBlank()) {
+            return "Pickup";
+        }
+        return method.equalsIgnoreCase("delivery") ? "Delivery" : "Pickup";
     }
 }

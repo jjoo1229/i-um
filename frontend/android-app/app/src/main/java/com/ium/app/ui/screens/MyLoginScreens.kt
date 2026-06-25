@@ -48,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,8 +64,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.ium.app.data.CartDeliveryMethod
+import com.ium.app.data.CartItemUi
 import com.ium.app.data.DemoImages
 import com.ium.app.data.DemoIumRepository
+import com.ium.app.data.GoodsUi
+import com.ium.app.data.IumApiClient
+import com.ium.app.data.PendingOrderUi
+import com.ium.app.data.ViewingRecordUi
 import com.ium.app.navigation.Screen
 import com.ium.app.theme.IumBackground
 import com.ium.app.theme.IumBrand
@@ -83,11 +90,46 @@ import com.ium.app.ui.components.IumConfirmDialog
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
 import com.ium.app.ui.components.LoginCloseButton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private data class UserDataSnapshot(
+    val viewingRecords: List<ViewingRecordUi>,
+    val notes: Map<String, String>,
+    val likedGoods: List<GoodsUi>,
+    val pickupCart: List<CartItemUi>,
+    val deliveryCart: List<CartItemUi>,
+    val orders: List<PendingOrderUi>,
+)
 
 @Composable
 fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
     val userName = repository.authSession?.user?.displayName?.takeIf { it.isNotBlank() }
+    val apiClient = remember { IumApiClient() }
+
+    LaunchedEffect(repository.currentUserId) {
+        runCatching {
+            withContext(Dispatchers.IO) {
+                val userId = repository.currentUserId
+                UserDataSnapshot(
+                    viewingRecords = apiClient.fetchViewingHistory(userId),
+                    notes = apiClient.fetchArtworkNotes(userId),
+                    likedGoods = apiClient.fetchLikedGoods(userId),
+                    pickupCart = apiClient.fetchCart(userId, CartDeliveryMethod.Pickup),
+                    deliveryCart = apiClient.fetchCart(userId, CartDeliveryMethod.Delivery),
+                    orders = apiClient.fetchOrders(userId),
+                )
+            }
+        }.onSuccess { snapshot ->
+            repository.replaceViewingRecords(snapshot.viewingRecords)
+            repository.replaceArtworkNotes(snapshot.notes)
+            repository.replaceLikedGoods(snapshot.likedGoods)
+            repository.replaceCartItems(CartDeliveryMethod.Pickup, snapshot.pickupCart)
+            repository.replaceCartItems(CartDeliveryMethod.Delivery, snapshot.deliveryCart)
+            repository.replaceOrderHistory(snapshot.orders)
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         MyPageHeader(
@@ -875,6 +917,7 @@ private fun StatusPill(label: String, filled: Boolean) {
 
 @Composable
 fun LikedGoodsScreen(repository: DemoIumRepository, onBack: () -> Unit, onNavigate: (String) -> Unit) {
+    val apiClient = remember { IumApiClient() }
     val likedGoods = repository.likedGoods()
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     val categories = likedGoods
@@ -885,6 +928,18 @@ fun LikedGoodsScreen(repository: DemoIumRepository, onBack: () -> Unit, onNaviga
     } ?: likedGoods
     val gridState = rememberLazyGridState()
     val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(repository.currentUserId) {
+        runCatching {
+            withContext(Dispatchers.IO) {
+                apiClient.fetchLikedGoods(repository.currentUserId) to
+                    apiClient.fetchCart(repository.currentUserId, CartDeliveryMethod.Pickup)
+            }
+        }.onSuccess { (liked, pickupCart) ->
+            repository.replaceLikedGoods(liked)
+            repository.replaceCartItems(CartDeliveryMethod.Pickup, pickupCart)
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -964,12 +1019,23 @@ fun LikedGoodsScreen(repository: DemoIumRepository, onBack: () -> Unit, onNaviga
                 }
                 items(visibleGoods) { goods ->
                     LikedGoodsGridCard(
-                        goods = goods,
-                        repository = repository,
-                        onCardClick = { onNavigate(Screen.GoodsDetail.route(goods.id)) },
-                        onAddClick = { repository.addCart(goods.id) },
-                    )
-                }
+                    goods = goods,
+                    repository = repository,
+                    onCardClick = { onNavigate(Screen.GoodsDetail.route(goods.id)) },
+                    onAddClick = {
+                        repository.addCart(goods.id)
+                        coroutineScope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    apiClient.addCartItem(repository.currentUserId, goods.id, CartDeliveryMethod.Pickup, 1)
+                                }
+                            }.onSuccess { item ->
+                                repository.upsertCartItem(CartDeliveryMethod.Pickup, item)
+                            }
+                        }
+                    },
+                )
+            }
             }
         }
 
@@ -1032,6 +1098,8 @@ private fun LikedGoodsGridCard(
     onCardClick: () -> Unit,
     onAddClick: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    val apiClient = remember { IumApiClient() }
     Column {
         Box {
             Box(
@@ -1059,7 +1127,17 @@ private fun LikedGoodsGridCard(
                     .size(24.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.94f))
-                    .clickable { repository.toggleLike(goods.id) },
+                    .clickable {
+                        repository.toggleLike(goods.id)
+                        val liked = repository.isLiked(goods.id)
+                        scope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    apiClient.setGoodsLiked(repository.currentUserId, goods.id, liked)
+                                }
+                            }
+                        }
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

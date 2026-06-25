@@ -40,6 +40,9 @@ class DemoIumRepository {
     val isGuest: Boolean
         get() = authStatus == AuthStatus.Guest
 
+    val currentUserId: String
+        get() = authSession?.user?.id ?: "demo-user"
+
     var currentExhibition by mutableStateOf(ExhibitionUi(
         id = "impressionism-2024",
         title = "빛의 거장: 모네에서 세잔까지",
@@ -77,6 +80,10 @@ class DemoIumRepository {
     private val guestDeliveryCart = mutableStateMapOf<String, Int>()
     private val accountPickupCart = mutableStateMapOf<String, Int>()
     private val accountDeliveryCart = mutableStateMapOf<String, Int>()
+    private val guestPickupCartIds = mutableStateMapOf<String, Long>()
+    private val guestDeliveryCartIds = mutableStateMapOf<String, Long>()
+    private val accountPickupCartIds = mutableStateMapOf<String, Long>()
+    private val accountDeliveryCartIds = mutableStateMapOf<String, Long>()
     private val guestLiked = mutableStateListOf<String>()
     private val accountLiked = mutableStateListOf<String>()
     private val guestNotes = mutableStateMapOf<String, String>()
@@ -195,6 +202,8 @@ class DemoIumRepository {
 
     fun noteForArtwork(artworkId: String): String = activeNotes()[artworkId].orEmpty()
 
+    fun noteEntries(): Map<String, String> = activeNotes().toMap()
+
     fun saveArtworkNote(artworkId: String, note: String) {
         val trimmed = note.trim()
         val notes = activeNotes()
@@ -302,23 +311,47 @@ class DemoIumRepository {
         cart[goodsId] = (cart[goodsId] ?: 0) + quantity
     }
 
+    fun upsertCartItem(method: CartDeliveryMethod, item: CartItemUi) {
+        activeCart(method)[item.goods.id] = item.quantity
+        item.id?.let { activeCartIds(method)[item.goods.id] = it }
+    }
+
+    fun replaceCartItems(method: CartDeliveryMethod, items: List<CartItemUi>) {
+        val cart = activeCart(method)
+        val ids = activeCartIds(method)
+        cart.clear()
+        ids.clear()
+        items.forEach { item ->
+            cart[item.goods.id] = item.quantity
+            item.id?.let { ids[item.goods.id] = it }
+        }
+    }
+
     fun updateCartQuantity(goodsId: String, delta: Int, method: CartDeliveryMethod = CartDeliveryMethod.Pickup) {
         val cart = activeCart(method)
         val next = (cart[goodsId] ?: 0) + delta
-        if (next <= 0) cart.remove(goodsId) else cart[goodsId] = next
+        if (next <= 0) {
+            cart.remove(goodsId)
+            activeCartIds(method).remove(goodsId)
+        } else {
+            cart[goodsId] = next
+        }
     }
 
     fun removeFromCart(goodsId: String, method: CartDeliveryMethod? = null) {
         if (method == null) {
             activeCart(CartDeliveryMethod.Pickup).remove(goodsId)
             activeCart(CartDeliveryMethod.Delivery).remove(goodsId)
+            activeCartIds(CartDeliveryMethod.Pickup).remove(goodsId)
+            activeCartIds(CartDeliveryMethod.Delivery).remove(goodsId)
         } else {
             activeCart(method).remove(goodsId)
+            activeCartIds(method).remove(goodsId)
         }
     }
 
     fun cartItems(method: CartDeliveryMethod): List<CartItemUi> = activeCart(method).mapNotNull { (id, qty) ->
-        goods.firstOrNull { it.id == id }?.let { CartItemUi(it, qty) }
+        goods.firstOrNull { it.id == id }?.let { CartItemUi(it, qty, activeCartIds(method)[id]) }
     }
 
     fun prepareCheckout(method: CartDeliveryMethod, itemIds: Set<String>) {
@@ -378,9 +411,31 @@ class DemoIumRepository {
         if (goodsId in liked) liked.remove(goodsId) else liked.add(goodsId)
     }
 
+    fun replaceLikedGoods(goods: List<GoodsUi>) {
+        upsertRemoteGoods(goods)
+        val liked = activeLiked()
+        liked.clear()
+        liked.addAll(goods.map { it.id })
+    }
+
     fun isLiked(goodsId: String): Boolean = goodsId in activeLiked()
 
     fun likedGoods(): List<GoodsUi> = goods.filter { it.id in activeLiked() }
+
+    fun replaceViewingRecords(records: List<ViewingRecordUi>) {
+        val target = activeViewingRecords()
+        target.clear()
+        target.addAll(records)
+    }
+
+    fun replaceArtworkNotes(notes: Map<String, String>) {
+        val target = activeNotes()
+        target.clear()
+        target.putAll(notes)
+        activeViewingRecords().replaceAll { record ->
+            record.copy(hasNote = notes[record.artworkId]?.isNotBlank() == true)
+        }
+    }
 
     fun beginLogin() {
         authStatus = AuthStatus.Loading
@@ -408,6 +463,11 @@ class DemoIumRepository {
         CartDeliveryMethod.Delivery -> if (isLoggedIn) accountDeliveryCart else guestDeliveryCart
     }
 
+    private fun activeCartIds(method: CartDeliveryMethod) = when (method) {
+        CartDeliveryMethod.Pickup -> if (isLoggedIn) accountPickupCartIds else guestPickupCartIds
+        CartDeliveryMethod.Delivery -> if (isLoggedIn) accountDeliveryCartIds else guestDeliveryCartIds
+    }
+
     private fun activeLiked() = if (isLoggedIn) accountLiked else guestLiked
 
     private fun activeNotes() = if (isLoggedIn) accountNotes else guestNotes
@@ -430,13 +490,17 @@ class DemoIumRepository {
     private fun mergeGuestDataIntoAccount() {
         guestPickupCart.forEach { (goodsId, quantity) ->
             accountPickupCart[goodsId] = (accountPickupCart[goodsId] ?: 0) + quantity
+            guestPickupCartIds[goodsId]?.let { accountPickupCartIds[goodsId] = it }
         }
         guestPickupCart.clear()
+        guestPickupCartIds.clear()
 
         guestDeliveryCart.forEach { (goodsId, quantity) ->
             accountDeliveryCart[goodsId] = (accountDeliveryCart[goodsId] ?: 0) + quantity
+            guestDeliveryCartIds[goodsId]?.let { accountDeliveryCartIds[goodsId] = it }
         }
         guestDeliveryCart.clear()
+        guestDeliveryCartIds.clear()
 
         guestLiked.forEach { goodsId ->
             if (goodsId !in accountLiked) accountLiked.add(goodsId)

@@ -6,5 +6,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CartItemRepository extends JpaRepository<CartItem, Long> {
     List<CartItem> findByUserAccountIdOrderByIdDesc(String userId);
-    Optional<CartItem> findByUserAccountIdAndGoodsId(String userId, String goodsId);
+    List<CartItem> findByUserAccountIdAndDeliveryMethodOrderByIdDesc(String userId, String deliveryMethod);
+    Optional<CartItem> findByUserAccountIdAndGoodsIdAndDeliveryMethod(String userId, String goodsId, String deliveryMethod);
 }

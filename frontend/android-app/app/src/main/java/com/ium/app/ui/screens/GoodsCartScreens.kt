@@ -160,6 +160,19 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
         }.onSuccess { remoteGoods ->
             repository.replaceRemoteGoods(remoteGoods)
         }
+        runCatching {
+            withContext(Dispatchers.IO) {
+                val userId = repository.currentUserId
+                val likedGoods = apiClient.fetchLikedGoods(userId)
+                val pickupCart = apiClient.fetchCart(userId, CartDeliveryMethod.Pickup)
+                val deliveryCart = apiClient.fetchCart(userId, CartDeliveryMethod.Delivery)
+                Triple(likedGoods, pickupCart, deliveryCart)
+            }
+        }.onSuccess { (likedGoods, pickupCart, deliveryCart) ->
+            repository.replaceLikedGoods(likedGoods)
+            repository.replaceCartItems(CartDeliveryMethod.Pickup, pickupCart)
+            repository.replaceCartItems(CartDeliveryMethod.Delivery, deliveryCart)
+        }
         isGoodsLoading = false
     }
 
@@ -235,6 +248,15 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
                 onDismiss = { selectedGoods = null },
                 onConfirm = { quantity, method ->
                     repository.addCart(goods.id, method, quantity)
+                    coroutineScope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                apiClient.addCartItem(repository.currentUserId, goods.id, method, quantity)
+                            }
+                        }.onSuccess { item ->
+                            repository.upsertCartItem(method, item)
+                        }
+                    }
                     selectedGoods = null
                     showCartAddedPopup = true
                 },
@@ -409,6 +431,8 @@ private fun GoodsGridCard(
     onCardClick: () -> Unit,
     onAddClick: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    val apiClient = remember { IumApiClient() }
     Column {
         Box {
             Box(
@@ -436,7 +460,17 @@ private fun GoodsGridCard(
                     .size(24.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.94f))
-                    .clickable { repository.toggleLike(goods.id) },
+                    .clickable {
+                        repository.toggleLike(goods.id)
+                        val liked = repository.isLiked(goods.id)
+                        scope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    apiClient.setGoodsLiked(repository.currentUserId, goods.id, liked)
+                                }
+                            }
+                        }
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -665,6 +699,21 @@ fun GoodsDetailScreen(
     val goods = repository.goods(goodsId)
     val cartCount = repository.cartItems().sumOf { it.quantity }
     var showCartAddedPopup by remember { mutableStateOf(false) }
+    val apiClient = remember { IumApiClient() }
+    val scope = rememberCoroutineScope()
+
+    fun addPickupCartToServer() {
+        repository.addCart(goods.id)
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    apiClient.addCartItem(repository.currentUserId, goods.id, CartDeliveryMethod.Pickup, 1)
+                }
+            }.onSuccess { item ->
+                repository.upsertCartItem(CartDeliveryMethod.Pickup, item)
+            }
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -774,7 +823,7 @@ fun GoodsDetailScreen(
                     IumPrimaryButton(
                         text = "장바구니 담기",
                         onClick = {
-                            repository.addCart(goods.id)
+                            addPickupCartToServer()
                             showCartAddedPopup = true
                         },
                         modifier = Modifier.weight(1f),
@@ -783,7 +832,7 @@ fun GoodsDetailScreen(
                     IumPrimaryButton(
                         text = "구매 예약",
                         onClick = {
-                            repository.addCart(goods.id)
+                            addPickupCartToServer()
                             onNavigate(Screen.Checkout.route(CartDeliveryMethod.Pickup.name.lowercase()))
                         },
                         modifier = Modifier.weight(1f),
@@ -901,6 +950,8 @@ fun CartScreen(
     var showMethodDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var pendingDeleteItemId by remember { mutableStateOf<String?>(null) }
+    val apiClient = remember { IumApiClient() }
+    val cartScope = rememberCoroutineScope()
     val visibleItems = repository.cartItems(selectedMethod)
     val visibleIds = visibleItems.map { it.goods.id }.toSet()
     val selectedVisibleIds = selectedItemIds.intersect(visibleIds)
@@ -913,6 +964,18 @@ fun CartScreen(
 
     LaunchedEffect(visibleIds) {
         selectedItemIds = selectedItemIds.intersect(visibleIds)
+    }
+
+    LaunchedEffect(repository.currentUserId) {
+        runCatching {
+            withContext(Dispatchers.IO) {
+                apiClient.fetchCart(repository.currentUserId, CartDeliveryMethod.Pickup) to
+                    apiClient.fetchCart(repository.currentUserId, CartDeliveryMethod.Delivery)
+            }
+        }.onSuccess { (pickup, delivery) ->
+            repository.replaceCartItems(CartDeliveryMethod.Pickup, pickup)
+            repository.replaceCartItems(CartDeliveryMethod.Delivery, delivery)
+        }
     }
 
     BackHandler {
@@ -1003,7 +1066,25 @@ fun CartScreen(
                         selectedItemIds = if (checked) selectedItemIds + item.goods.id else selectedItemIds - item.goods.id
                     },
                     onRemove = { pendingDeleteItemId = item.goods.id },
-                    onQuantityChange = { delta -> repository.updateCartQuantity(item.goods.id, delta, selectedMethod) },
+                    onQuantityChange = { delta ->
+                        repository.updateCartQuantity(item.goods.id, delta, selectedMethod)
+                        val nextQuantity = item.quantity + delta
+                        cartScope.launch {
+                            if (nextQuantity <= 0) {
+                                item.id?.let { id ->
+                                    runCatching { withContext(Dispatchers.IO) { apiClient.deleteCartItem(id) } }
+                                }
+                            } else {
+                                item.id?.let { id ->
+                                    runCatching {
+                                        withContext(Dispatchers.IO) { apiClient.updateCartItem(id, nextQuantity) }
+                                    }.onSuccess { updated ->
+                                        repository.upsertCartItem(selectedMethod, updated)
+                                    }
+                                }
+                            }
+                        }
+                    },
                     onClick = { onNavigate(Screen.GoodsDetail.route(item.goods.id)) },
                 )
             }
@@ -1073,7 +1154,21 @@ fun CartScreen(
                 if (targetMethod != selectedMethod) {
                     visibleItems.filter { it.goods.id in idsToMove }.forEach { item ->
                         repository.addCart(item.goods.id, targetMethod, item.quantity)
+                        cartScope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    apiClient.addCartItem(repository.currentUserId, item.goods.id, targetMethod, item.quantity)
+                                }
+                            }.onSuccess { movedItem ->
+                                repository.upsertCartItem(targetMethod, movedItem)
+                            }
+                        }
                         if (!keepInCurrentCart) {
+                            item.id?.let { itemId ->
+                                cartScope.launch {
+                                    runCatching { withContext(Dispatchers.IO) { apiClient.deleteCartItem(itemId) } }
+                                }
+                            }
                             repository.removeFromCart(item.goods.id, selectedMethod)
                         }
                     }
@@ -1095,7 +1190,14 @@ fun CartScreen(
             onDismiss = { showDeleteDialog = false },
             onConfirm = {
                 val idsToDelete = selectedVisibleIds
-                idsToDelete.forEach { repository.removeFromCart(it, selectedMethod) }
+                visibleItems.filter { it.goods.id in idsToDelete }.forEach { item ->
+                    item.id?.let { itemId ->
+                        cartScope.launch {
+                            runCatching { withContext(Dispatchers.IO) { apiClient.deleteCartItem(itemId) } }
+                        }
+                    }
+                    repository.removeFromCart(item.goods.id, selectedMethod)
+                }
                 selectedItemIds = selectedItemIds - idsToDelete
                 showDeleteDialog = false
             },
@@ -1111,6 +1213,11 @@ fun CartScreen(
             confirmColor = IumError,
             onDismiss = { pendingDeleteItemId = null },
             onConfirm = {
+                visibleItems.firstOrNull { it.goods.id == goodsId }?.id?.let { itemId ->
+                    cartScope.launch {
+                        runCatching { withContext(Dispatchers.IO) { apiClient.deleteCartItem(itemId) } }
+                    }
+                }
                 repository.removeFromCart(goodsId, selectedMethod)
                 selectedItemIds = selectedItemIds - goodsId
                 pendingDeleteItemId = null

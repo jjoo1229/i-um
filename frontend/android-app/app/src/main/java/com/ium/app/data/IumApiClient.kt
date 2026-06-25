@@ -33,6 +33,196 @@ class IumApiClient(
 
     fun fetchGoodsForArtwork(artworkId: String): List<GoodsUi> = fetchGoodsForArtwork(baseUrl, artworkId)
 
+    fun fetchCart(userId: String, method: CartDeliveryMethod): List<CartItemUi> {
+        val connection = URL("$baseUrl/api/cart?method=${method.name}").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("X-Demo-User-Id", userId)
+            val body = readResponse(connection, "$baseUrl cart")
+            parseCartItems(body)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun addCartItem(userId: String, goodsId: String, method: CartDeliveryMethod, quantity: Int): CartItemUi {
+        val body = JSONObject()
+            .put("goodsId", goodsId)
+            .put("quantity", quantity)
+            .put("method", method.name)
+        val item = postJsonWithUser("$baseUrl/api/cart/items", body, userId, "cart add")
+        return parseCartItem(item)
+    }
+
+    fun updateCartItem(itemId: Long, quantity: Int): CartItemUi {
+        val connection = URL("$baseUrl/api/cart/items/$itemId").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "PATCH"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.doOutput = true
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write(JSONObject().put("quantity", quantity).toString().toByteArray(Charsets.UTF_8)) }
+            parseCartItem(JSONObject(readResponse(connection, "$baseUrl cart update")))
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun deleteCartItem(itemId: Long) {
+        val connection = URL("$baseUrl/api/cart/items/$itemId").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "DELETE"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            readUnitResponse(connection, "$baseUrl cart delete")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun fetchLikedGoods(userId: String): List<GoodsUi> {
+        val connection = URL("$baseUrl/api/users/me/goods-likes").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("X-Demo-User-Id", userId)
+            parseGoods(readResponse(connection, "$baseUrl goods likes"), baseUrl)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun setGoodsLiked(userId: String, goodsId: String, liked: Boolean) {
+        val connection = URL("$baseUrl/api/users/me/goods-likes/$goodsId").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = if (liked) "POST" else "DELETE"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("X-Demo-User-Id", userId)
+            if (liked) {
+                connection.doOutput = true
+                connection.outputStream.use { it.write(ByteArray(0)) }
+            }
+            readUnitResponse(connection, "$baseUrl goods like")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun recordArtworkView(userId: String, artworkId: String) {
+        val connection = URL("$baseUrl/api/artworks/$artworkId/view").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("X-Demo-User-Id", userId)
+            connection.doOutput = true
+            connection.outputStream.use { it.write(ByteArray(0)) }
+            readUnitResponse(connection, "$baseUrl artwork view")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun deleteArtworkView(userId: String, artworkId: String) {
+        val connection = URL("$baseUrl/api/users/me/viewing-history/$artworkId").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "DELETE"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("X-Demo-User-Id", userId)
+            readUnitResponse(connection, "$baseUrl artwork view delete")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun fetchViewingHistory(userId: String): List<ViewingRecordUi> {
+        val connection = URL("$baseUrl/api/users/me/viewing-history").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("X-Demo-User-Id", userId)
+            val array = JSONArray(readResponse(connection, "$baseUrl viewing history"))
+            List(array.length()) { index -> array.getJSONObject(index) }.map { item ->
+                ViewingRecordUi(
+                    artworkId = item.getJSONObject("artwork").optNullableString("id").orEmpty(),
+                    taggedAt = item.optNullableString("viewedAt") ?: "저장됨",
+                    hasNote = item.optBoolean("hasNote", false),
+                )
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun fetchArtworkNotes(userId: String): Map<String, String> {
+        val connection = URL("$baseUrl/api/users/me/artwork-notes").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("X-Demo-User-Id", userId)
+            val array = JSONArray(readResponse(connection, "$baseUrl artwork notes"))
+            List(array.length()) { index -> array.getJSONObject(index) }.mapNotNull { item ->
+                val artworkId = item.optJSONObject("artwork")?.optNullableString("id")
+                val note = item.optNullableString("note")
+                if (artworkId.isNullOrBlank() || note.isNullOrBlank()) null else artworkId to note
+            }.toMap()
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun saveArtworkNote(userId: String, artworkId: String, note: String) {
+        val trimmed = note.trim()
+        if (trimmed.isBlank()) {
+            deleteArtworkNote(userId, artworkId)
+            return
+        }
+        val connection = URL("$baseUrl/api/users/me/artwork-notes/$artworkId").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "PUT"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.doOutput = true
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("X-Demo-User-Id", userId)
+            connection.outputStream.use { it.write(JSONObject().put("note", trimmed).toString().toByteArray(Charsets.UTF_8)) }
+            readUnitResponse(connection, "$baseUrl artwork note")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun deleteArtworkNote(userId: String, artworkId: String) {
+        val connection = URL("$baseUrl/api/users/me/artwork-notes/$artworkId").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "DELETE"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("X-Demo-User-Id", userId)
+            readUnitResponse(connection, "$baseUrl artwork note delete")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun fetchOrders(userId: String): List<PendingOrderUi> {
         val connection = URL("$baseUrl/api/orders").openConnection() as HttpURLConnection
         return try {
@@ -253,6 +443,43 @@ class IumApiClient(
         }
     }
 
+    private fun postJsonWithUser(url: String, body: JSONObject, userId: String, label: String): JSONObject {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.doOutput = true
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.setRequestProperty("X-Demo-User-Id", userId)
+            connection.outputStream.use { output ->
+                output.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+            JSONObject(readResponse(connection, "$url $label"))
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun readResponse(connection: HttpURLConnection, label: String): String {
+        val status = connection.responseCode
+        return if (status in 200..299) {
+            connection.inputStream.bufferedReader().use { it.readText() }
+        } else {
+            val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            throw IllegalStateException("$label $status $error")
+        }
+    }
+
+    private fun readUnitResponse(connection: HttpURLConnection, label: String) {
+        val status = connection.responseCode
+        if (status !in 200..299) {
+            val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            throw IllegalStateException("$label $status $error")
+        }
+    }
+
     private fun fetchArtworks(baseUrl: String): List<ArtworkUi> {
         val connection = URL("$baseUrl/api/artworks").openConnection() as HttpURLConnection
         return try {
@@ -422,6 +649,20 @@ class IumApiClient(
                     orderedAtMillis = parseOrderedAt(item.optNullableString("orderedAt")),
                 )
             }
+    }
+
+    private fun parseCartItems(body: String): List<CartItemUi> {
+        val array = JSONArray(body)
+        return List(array.length()) { index -> parseCartItem(array.getJSONObject(index)) }
+    }
+
+    private fun parseCartItem(item: JSONObject): CartItemUi {
+        val goods = parseGoodsItem(item.getJSONObject("goods"), baseUrl)
+        return CartItemUi(
+            goods = goods,
+            quantity = item.optInt("quantity", 1),
+            id = if (item.has("id") && !item.isNull("id")) item.optLong("id") else null,
+        )
     }
 
     private fun parseGoodsItem(item: JSONObject, baseUrl: String): GoodsUi {

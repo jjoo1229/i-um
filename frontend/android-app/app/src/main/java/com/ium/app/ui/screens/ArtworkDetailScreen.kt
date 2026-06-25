@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +78,7 @@ import com.ium.app.ui.components.IumDetailTopBar
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -90,6 +92,7 @@ fun ArtworkDetailScreen(
     onNavigate: (String) -> Unit,
 ) {
     val apiClient = remember { IumApiClient() }
+    val scope = rememberCoroutineScope()
     var loadedArtwork by remember(artworkId) { mutableStateOf(repository.remoteArtwork(artworkId)) }
     var isArtworkLoading by remember(artworkId) { mutableStateOf(loadedArtwork == null) }
 
@@ -121,7 +124,12 @@ fun ArtworkDetailScreen(
     var showImageViewer by remember(artwork.id) { mutableStateOf(false) }
 
     LaunchedEffect(artwork.id) {
+        repository.tagArtwork(artwork.id)
+        isBookmarked = true
         relatedGoods = repository.goodsForArtwork(artwork.id)
+        runCatching {
+            withContext(Dispatchers.IO) { apiClient.recordArtworkView(repository.currentUserId, artwork.id) }
+        }
         runCatching {
             withContext(Dispatchers.IO) { apiClient.fetchGoodsForArtwork(artwork.id) }
         }.onSuccess { goods ->
@@ -215,6 +223,18 @@ fun ArtworkDetailScreen(
                     IconButton(
                         onClick = {
                             isBookmarked = repository.toggleArtworkBookmark(artwork.id)
+                            val saved = isBookmarked
+                            scope.launch {
+                                runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        if (saved) {
+                                            apiClient.recordArtworkView(repository.currentUserId, artwork.id)
+                                        } else {
+                                            apiClient.deleteArtworkView(repository.currentUserId, artwork.id)
+                                        }
+                                    }
+                                }
+                            }
                         },
                     ) {
                         Icon(
@@ -642,6 +662,8 @@ private fun RelatedGoodsRail(goodsItems: List<GoodsUi>, repository: DemoIumRepos
 
 @Composable
 private fun RelatedGoodsCard(goods: GoodsUi, repository: DemoIumRepository, onNavigate: (String) -> Unit) {
+    val apiClient = remember { IumApiClient() }
+    val scope = rememberCoroutineScope()
     Column(
         modifier = Modifier
             .width(132.dp)
@@ -660,7 +682,17 @@ private fun RelatedGoodsCard(goods: GoodsUi, repository: DemoIumRepository, onNa
                 contentScale = ContentScale.Crop,
             )
             IconButton(
-                onClick = { repository.toggleLike(goods.id) },
+                onClick = {
+                    repository.toggleLike(goods.id)
+                    val liked = repository.isLiked(goods.id)
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                apiClient.setGoodsLiked(repository.currentUserId, goods.id, liked)
+                            }
+                        }
+                    }
+                },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(5.dp)

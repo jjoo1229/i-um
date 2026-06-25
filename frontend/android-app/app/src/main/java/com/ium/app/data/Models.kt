@@ -74,7 +74,7 @@ enum class CartDeliveryMethod(val label: String) {
     Delivery("배송"),
 }
 
-data class CartItemUi(val goods: GoodsUi, val quantity: Int)
+data class CartItemUi(val goods: GoodsUi, val quantity: Int, val id: Long? = null)
 
 data class PendingOrderUi(
     val orderNumber: String,

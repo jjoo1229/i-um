@@ -19,14 +19,16 @@ public class CartItem {
     @ManyToOne(fetch = FetchType.EAGER)
     private Goods goods;
     private int quantity;
+    private String deliveryMethod;
 
     protected CartItem() {
     }
 
-    public CartItem(UserAccount userAccount, Goods goods, int quantity) {
+    public CartItem(UserAccount userAccount, Goods goods, int quantity, String deliveryMethod) {
         this.userAccount = userAccount;
         this.goods = goods;
         this.quantity = quantity;
+        this.deliveryMethod = deliveryMethod;
     }
 
     public Long getId() {
@@ -43,6 +45,10 @@ public class CartItem {
 
     public int getQuantity() {
         return quantity;
+    }
+
+    public String getDeliveryMethod() {
+        return deliveryMethod;
     }
 
     public void increase(int amount) {

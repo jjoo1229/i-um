@@ -31,6 +31,7 @@ import com.ium.app.auth.GoogleAuthClient
 import com.ium.app.data.AuthApiClient
 import com.ium.app.data.CartDeliveryMethod
 import com.ium.app.data.DemoIumRepository
+import com.ium.app.data.IumApiClient
 import com.ium.app.navigation.Screen
 import com.ium.app.theme.IumBrandDark
 import com.ium.app.theme.IumTheme
@@ -94,6 +95,7 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
     val mainActivity = activity as? MainActivity
     val googleAuthClient = remember(activity) { GoogleAuthClient(activity) }
     val authApiClient = remember { AuthApiClient() }
+    val iumApiClient = remember { IumApiClient() }
     val coroutineScope = rememberCoroutineScope()
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
     var pendingProtectedRoute by remember { mutableStateOf<String?>(null) }
@@ -110,6 +112,35 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
         }
     }
 
+    suspend fun syncUserDataToServer(userId: String) {
+        withContext(Dispatchers.IO) {
+            repository.likedGoods().forEach { goods ->
+                runCatching { iumApiClient.setGoodsLiked(userId, goods.id, true) }
+            }
+            repository.noteEntries().forEach { (artworkId, note) ->
+                runCatching { iumApiClient.saveArtworkNote(userId, artworkId, note) }
+            }
+            repository.viewingRecords.forEach { record ->
+                runCatching { iumApiClient.recordArtworkView(userId, record.artworkId) }
+            }
+            CartDeliveryMethod.entries.forEach { method ->
+                repository.cartItems(method).forEach { item ->
+                    runCatching { iumApiClient.addCartItem(userId, item.goods.id, method, item.quantity) }
+                }
+            }
+            repository.orderHistory().forEach { order ->
+                runCatching {
+                    iumApiClient.createOrder(
+                        userId = userId,
+                        order = order,
+                        items = order.items,
+                        totalAmount = order.items.sumOf { it.goods.price * it.quantity },
+                    )
+                }
+            }
+        }
+    }
+
     fun startGoogleLogin() {
         if (repository.isAuthLoading) return
         loginError = null
@@ -122,6 +153,7 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
                 }
             }.onSuccess { session ->
                 repository.login(session)
+                syncUserDataToServer(session.user.id)
                 completeLoginNavigation()
             }.onFailure { error ->
                 repository.failLogin()
