@@ -1,4 +1,4 @@
-spring:
+﻿spring:
   application:
     name: ium-api
   datasource:
@@ -31,9 +31,23 @@ server:
   port: ${SERVER_PORT:8080}
 
 app:
+  public-base-url: ${APP_PUBLIC_BASE_URL:http://192.168.33.118:8080}
+  ai:
+    gms:
+      base-url: ${GMS_BASE_URL:https://gms.ssafy.io/gmsapi/generativelanguage.googleapis.com}
+      api-key: ${GMS_KEY:}
+      model: ${GMS_MODEL:gemini-3.5-flash}
+  auth:
+    google-client-id: ${GOOGLE_CLIENT_ID:}
+    session-secret: ${APP_SESSION_SECRET:dev-session-secret-change-me}
+    session-ttl-seconds: ${APP_SESSION_TTL_SECONDS:2592000}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:4173}
   museum:
     kcisa:
       base-url: ${KCISA_BASE_URL:https://api.kcisa.kr}
       service-key: ${KCISA_SERVICE_KEY:}
+
+  tts:
+    qwen:
+      base-url: ${QWEN_TTS_BASE_URL:http://127.0.0.1:8766}

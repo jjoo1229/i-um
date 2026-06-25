@@ -1,5 +1,6 @@
-package com.ium.app.data
+﻿package com.ium.app.data
 
+import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -13,30 +14,51 @@ object DemoImages {
         "https://lh3.googleusercontent.com/aida-public/AB6AXuClnmuzrB1PWDTEUNqtzSmFcCjhyfZKQN0j7ggI78lh2Nq5CmsU804DTLWKhm7ZeNq8pGuX2OGKCN7It9aNQGweyyQG4NUiHiYWkIMyog9f7y1DffzV6vXPkAFciLmTL9X_VKDBKlBd8VaaG3B4ep1w0bYK3Ucb5LnHP3CEAwIaVSLxIX2UkaLDer7k_FhOta_XNS94l4PCx1VAc7NEoeRu0wtjWfqm7z6Yxe5doJ1rpwGN0dqG6L2Gvb0k81yTIeiiwB80BH2nQ76a"
     const val LOGIN_HERO =
         "https://lh3.googleusercontent.com/aida-public/AB6AXuBGmxotLwLNn3dYht4XXtOvfSRTELiyvpvyy-Ds7T2msDxQi4pwEjvMFUZACBfCbNpccvJbu-zq0dh4nrRMCO59rvxcie-PAlHPc6QEo_mnqBwESCaNfl9hSiLAkZQzaVkgB-hixFOC9s3gUbEuhBWwwk35_DlM7SMwbll3-_9UDvY4zMjvlTRrxEXZlCnDedWB2Pk5_Q9pHMxHInrx2fFtGYWjYQqCkwlMXgQr3dvwnybwchtA4ozs88TsIALxB-dfaUg7ZwNsRsVG"
+    const val PENSIVE_BODHISATTVA =
+        "https://www.museum.go.kr/upload/content/content_2021111616381156707.jpg"
 }
 
 class DemoIumRepository {
-    var isLoggedIn by mutableStateOf(false)
+    var authStatus by mutableStateOf(AuthStatus.Guest)
+        private set
 
-    val currentExhibition = ExhibitionUi(
+    var authSession by mutableStateOf<AuthSession?>(null)
+        private set
+
+    var pendingOrder by mutableStateOf<PendingOrderUi?>(null)
+        private set
+
+    private var pendingCheckoutMethod by mutableStateOf<CartDeliveryMethod?>(null)
+    private var pendingCheckoutItemIds by mutableStateOf<Set<String>>(emptySet())
+
+    val isLoggedIn: Boolean
+        get() = authStatus == AuthStatus.Authenticated
+
+    val isAuthLoading: Boolean
+        get() = authStatus == AuthStatus.Loading
+
+    val isGuest: Boolean
+        get() = authStatus == AuthStatus.Guest
+
+    var currentExhibition by mutableStateOf(ExhibitionUi(
         id = "impressionism-2024",
         title = "빛의 거장: 모네에서 세잔까지",
         period = "2024.05.01 - 08.31",
         venue = "국립현대미술관",
         subtitle = "인상주의 화가들의 찬란한 빛과 색채의 향연을 작품 앞 AI 도슨트와 함께 만나보세요.",
-    )
+    ))
 
     val featuredArtworks = listOf(
         ArtworkUi(
-            id = "water-lilies",
-            title = "수련",
-            titleEn = "Water Lilies",
-            artist = "Claude Monet",
-            year = "1916",
-            material = "캔버스에 유채",
-            location = "2관 3실",
-            summary = "모네는 지베르니 정원의 연못을 반복해서 그리며 물 위에 비친 빛과 색의 변화를 탐구했습니다.",
-            imageUrl = DemoImages.WATER_LILIES,
+            id = "pensive-bodhisattva",
+            title = "금동 반가사유상",
+            titleEn = "Pensive Bodhisattva",
+            artist = "작자 미상",
+            year = "삼국시대",
+            material = "금동",
+            location = "사유의 방",
+            summary = "한쪽 다리를 올리고 깊은 생각에 잠긴 자세로, 삼국시대 불교 조각의 정수를 보여주는 대표 작품입니다.",
+            imageUrl = DemoImages.PENSIVE_BODHISATTVA,
         ),
         ArtworkUi(
             id = "mont-sainte-victoire",
@@ -51,24 +73,62 @@ class DemoIumRepository {
         ),
     )
 
-    val goods = listOf(
-        GoodsUi("monet-scarf", "모네 수련 실크 스카프", 128000, "water-lilies", "수련의 물빛 색감", DemoImages.SCARF),
-        GoodsUi("water-lilies-poster", "수련 아트 포스터", 32000, "water-lilies", "작품의 수평 구도를 실내 포스터로 재해석", DemoImages.SCARF),
-        GoodsUi("cezanne-mug", "세잔 산 머그컵", 28000, "mont-sainte-victoire", "구조적인 색면을 일상 굿즈로 확장", DemoImages.SCARF),
-    )
-
-    private val cart = mutableStateMapOf("monet-scarf" to 1)
-    private val liked = mutableStateListOf("monet-scarf")
-    private val nfcTagged = mutableStateListOf("water-lilies")
+    private val guestPickupCart = mutableStateMapOf<String, Int>()
+    private val guestDeliveryCart = mutableStateMapOf<String, Int>()
+    private val accountPickupCart = mutableStateMapOf<String, Int>()
+    private val accountDeliveryCart = mutableStateMapOf<String, Int>()
+    private val guestLiked = mutableStateListOf<String>()
+    private val accountLiked = mutableStateListOf<String>()
+    private val guestNotes = mutableStateMapOf<String, String>()
+    private val accountNotes = mutableStateMapOf<String, String>()
+    private val guestOrders = mutableStateListOf<PendingOrderUi>()
+    private val accountOrders = mutableStateListOf<PendingOrderUi>()
+    private val nfcTagged = mutableStateListOf<String>()
     private val remoteArtworks = mutableStateListOf<ArtworkUi>()
-    val viewingRecords = mutableStateListOf(
-        ViewingRecordUi("water-lilies", "2024.05.12 14:32", false),
-        ViewingRecordUi("mont-sainte-victoire", "2024.05.12 15:10", true),
-    )
+    private val remoteExhibitions = mutableStateListOf<ExhibitionUi>()
+    private val remoteGoods = mutableStateListOf<GoodsUi>()
+    private val relatedGoodsByArtwork = mutableStateMapOf<String, List<GoodsUi>>()
+    private val aiExplanations = mutableStateMapOf<String, String>()
+    private val aiSuggestedQuestions = mutableStateMapOf<String, List<String>>()
+    private val experiences = mutableStateListOf<ArtifactExperienceUi>()
 
+    val goods: List<GoodsUi>
+        get() = remoteGoods
+
+    private val guestViewingRecords = mutableStateListOf<ViewingRecordUi>()
+    private val accountViewingRecords = mutableStateListOf<ViewingRecordUi>()
+
+    val viewingRecords: List<ViewingRecordUi>
+        get() = activeViewingRecords()
+
+
+    fun replaceCurrentExhibition(exhibition: ExhibitionUi) {
+        currentExhibition = exhibition
+        if (remoteExhibitions.isEmpty()) {
+            remoteExhibitions.add(exhibition)
+        }
+    }
+
+    fun replaceCurrentExhibitions(exhibitions: List<ExhibitionUi>) {
+        val sorted = exhibitions.sortedWith(
+            compareBy<ExhibitionUi> { if (it.type == "PERMANENT") 0 else 1 }
+                .thenBy { it.period }
+                .thenBy { it.title },
+        )
+        remoteExhibitions.clear()
+        remoteExhibitions.addAll(sorted)
+        sorted.firstOrNull()?.let { currentExhibition = it }
+    }
+
+    fun homeExhibitions(): List<ExhibitionUi> = remoteExhibitions.ifEmpty { listOf(currentExhibition) }
     fun artworks(): List<ArtworkUi> = if (remoteArtworks.isNotEmpty()) remoteArtworks else featuredArtworks
 
-    fun featuredArtwork(): ArtworkUi = artworks().first()
+    fun featuredArtwork(): ArtworkUi =
+        artworks().firstOrNull { artwork ->
+            artwork.title.contains("금동") && artwork.title.contains("반가사유상")
+        } ?: artworks().firstOrNull { artwork ->
+            artwork.title.contains("반가사유상") || artwork.titleEn.contains("Pensive", ignoreCase = true)
+        } ?: featuredArtworks.first()
 
     fun hasRemoteArtworks(): Boolean = remoteArtworks.isNotEmpty()
 
@@ -77,24 +137,96 @@ class DemoIumRepository {
         remoteArtworks.addAll(artworks)
     }
 
-    fun artwork(id: String): ArtworkUi =
-        if (remoteArtworks.isNotEmpty()) {
-            remoteArtworks.firstOrNull { it.id == id } ?: remoteArtworks.first()
-        } else {
-            featuredArtworks.firstOrNull { it.id == id } ?: featuredArtworks.first()
-        }
+    fun replaceRemoteGoods(goods: List<GoodsUi>) {
+        remoteGoods.clear()
+        remoteGoods.addAll(goods)
+    }
 
-    fun goodsForArtwork(artworkId: String): List<GoodsUi> = goods.filter { it.artworkId == artworkId }
+    fun upsertRemoteGoods(goods: List<GoodsUi>) {
+        goods.forEach { item ->
+            val index = remoteGoods.indexOfFirst { it.id == item.id }
+            if (index >= 0) {
+                remoteGoods[index] = item
+            } else {
+                remoteGoods.add(item)
+            }
+        }
+    }
+
+    fun hasRemoteGoods(): Boolean = remoteGoods.isNotEmpty()
+
+    fun artwork(id: String): ArtworkUi =
+        remoteArtworks.firstOrNull { it.id == id }
+            ?: featuredArtworks.firstOrNull { it.id == id }
+            ?: remoteArtworks.firstOrNull()
+            ?: featuredArtworks.first()
+
+    fun remoteArtwork(id: String): ArtworkUi? =
+        remoteArtworks.firstOrNull { it.id == id }
+
+    fun loadExperiences(context: Context) {
+        if (experiences.isNotEmpty()) return
+        experiences.addAll(ExperienceAssetDataSource.load(context))
+    }
+
+    fun experience(experienceId: String): ArtifactExperienceUi? =
+        experiences.firstOrNull { it.experienceId == experienceId }
+
+    fun cacheGoodsForArtwork(artworkId: String, goods: List<GoodsUi>) {
+        relatedGoodsByArtwork[artworkId] = goods.map { it.copy(artworkId = artworkId) }
+    }
+
+    fun goodsForArtwork(artworkId: String): List<GoodsUi> =
+        relatedGoodsByArtwork[artworkId] ?: goods.filter { it.artworkId == artworkId }
 
     fun goods(id: String): GoodsUi =
-        goods.firstOrNull { it.id == id } ?: goods.first()
+        goods.firstOrNull { it.id == id }
+            ?: relatedGoodsByArtwork.values.flatten().firstOrNull { it.id == id }
+            ?: GoodsUi(
+            id = id,
+            name = "상품 정보를 불러오는 중",
+            price = 0,
+            artworkId = "",
+            reason = "서버에서 상품 정보를 다시 불러와 주세요.",
+            imageUrl = "",
+        )
 
     fun isNfcTagged(artworkId: String): Boolean = artworkId in nfcTagged
+
+    fun noteForArtwork(artworkId: String): String = activeNotes()[artworkId].orEmpty()
+
+    fun saveArtworkNote(artworkId: String, note: String) {
+        val trimmed = note.trim()
+        val notes = activeNotes()
+        if (trimmed.isBlank()) {
+            notes.remove(artworkId)
+        } else {
+            notes[artworkId] = trimmed
+        }
+        upsertViewingRecordNote(artworkId, trimmed.isNotBlank())
+    }
 
     fun tagArtwork(artworkId: String) {
         if (artworkId !in nfcTagged) nfcTagged.add(artworkId)
         if (viewingRecords.none { it.artworkId == artworkId }) {
-            viewingRecords.add(0, ViewingRecordUi(artworkId, "방금 전", false))
+            activeViewingRecords().add(0, ViewingRecordUi(artworkId, "방금 전", false))
+        }
+    }
+
+    fun untagArtwork(artworkId: String) {
+        nfcTagged.remove(artworkId)
+        if (noteForArtwork(artworkId).isBlank()) {
+            activeViewingRecords().removeAll { it.artworkId == artworkId }
+        }
+    }
+
+    fun toggleArtworkBookmark(artworkId: String): Boolean {
+        return if (isNfcTagged(artworkId)) {
+            untagArtwork(artworkId)
+            false
+        } else {
+            tagArtwork(artworkId)
+            true
         }
     }
 
@@ -111,6 +243,28 @@ class DemoIumRepository {
                 "${artwork.title} is held by ${artwork.location}. ${artwork.summary}"
         }
     }
+
+    fun cachedAiExplanation(artworkId: String, mode: ExplanationMode): String? =
+        aiExplanations[aiCacheKey(artworkId, mode)]
+
+    fun cacheAiExplanation(artworkId: String, mode: ExplanationMode, content: String) {
+        val trimmed = content.trim()
+        if (trimmed.isNotBlank()) {
+            aiExplanations[aiCacheKey(artworkId, mode)] = trimmed
+        }
+    }
+
+    fun cachedSuggestedQuestions(artworkId: String, mode: ExplanationMode): List<String>? =
+        aiSuggestedQuestions[aiCacheKey(artworkId, mode)]
+
+    fun cacheSuggestedQuestions(artworkId: String, mode: ExplanationMode, questions: List<String>) {
+        val cleanQuestions = questions.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(3)
+        if (cleanQuestions.isNotEmpty()) {
+            aiSuggestedQuestions[aiCacheKey(artworkId, mode)] = cleanQuestions
+        }
+    }
+
+    private fun aiCacheKey(artworkId: String, mode: ExplanationMode): String = "$artworkId:${mode.name}"
 
     fun suggestedQuestions(artworkId: String): List<String> {
         val artwork = artwork(artworkId)
@@ -143,34 +297,171 @@ class DemoIumRepository {
     fun answer(artworkId: String, question: String): String =
         "작품의 맥락을 기준으로 답변하면, 모네는 풍경을 설명하기보다 빛이 눈에 닿는 순간을 붙잡으려 했습니다. '$question'에 대한 해설은 전시 도슨트 데이터를 기반으로 제공됩니다."
 
-    fun addCart(goodsId: String) {
-        cart[goodsId] = (cart[goodsId] ?: 0) + 1
+    fun addCart(goodsId: String, method: CartDeliveryMethod = CartDeliveryMethod.Pickup, quantity: Int = 1) {
+        val cart = activeCart(method)
+        cart[goodsId] = (cart[goodsId] ?: 0) + quantity
     }
 
-    fun updateCartQuantity(goodsId: String, delta: Int) {
+    fun updateCartQuantity(goodsId: String, delta: Int, method: CartDeliveryMethod = CartDeliveryMethod.Pickup) {
+        val cart = activeCart(method)
         val next = (cart[goodsId] ?: 0) + delta
         if (next <= 0) cart.remove(goodsId) else cart[goodsId] = next
     }
 
-    fun removeFromCart(goodsId: String) {
-        cart.remove(goodsId)
+    fun removeFromCart(goodsId: String, method: CartDeliveryMethod? = null) {
+        if (method == null) {
+            activeCart(CartDeliveryMethod.Pickup).remove(goodsId)
+            activeCart(CartDeliveryMethod.Delivery).remove(goodsId)
+        } else {
+            activeCart(method).remove(goodsId)
+        }
     }
 
-    fun cartItems(): List<CartItemUi> = cart.mapNotNull { (id, qty) ->
+    fun cartItems(method: CartDeliveryMethod): List<CartItemUi> = activeCart(method).mapNotNull { (id, qty) ->
         goods.firstOrNull { it.id == id }?.let { CartItemUi(it, qty) }
     }
 
+    fun prepareCheckout(method: CartDeliveryMethod, itemIds: Set<String>) {
+        pendingCheckoutMethod = method
+        pendingCheckoutItemIds = itemIds
+    }
+
+    fun checkoutItems(method: CartDeliveryMethod): List<CartItemUi> {
+        val items = cartItems(method)
+        val selectedIds = pendingCheckoutItemIds.takeIf { pendingCheckoutMethod == method && it.isNotEmpty() }
+            ?: return items
+        return items.filter { it.goods.id in selectedIds }
+    }
+
+    fun cartItems(): List<CartItemUi> = (activeCart(CartDeliveryMethod.Pickup).toList() + activeCart(CartDeliveryMethod.Delivery).toList())
+        .groupBy({ it.first }, { it.second })
+        .mapNotNull { (id, quantities) ->
+            goods.firstOrNull { it.id == id }?.let { CartItemUi(it, quantities.sum()) }
+        }
+
     fun cartTotal(): Int = cartItems().sumOf { it.goods.price * it.quantity }
 
+    fun savePendingOrder(order: PendingOrderUi) {
+        pendingOrder = order
+    }
+
+    fun completePendingOrder() {
+        val order = pendingOrder ?: return
+        val orders = activeOrders()
+        if (orders.none { it.orderNumber == order.orderNumber }) {
+            orders.add(0, order)
+        }
+    }
+
+    fun orderHistory(): List<PendingOrderUi> = activeOrders()
+
+    fun replaceOrderHistory(orders: List<PendingOrderUi>) {
+        val target = activeOrders()
+        target.clear()
+        target.addAll(orders)
+    }
+
+    fun orderByNumber(orderNumber: String): PendingOrderUi? =
+        activeOrders().firstOrNull { it.orderNumber == orderNumber }
+            ?: pendingOrder?.takeIf { it.orderNumber == orderNumber }
+
+    fun removePendingCheckoutItems() {
+        val method = pendingCheckoutMethod ?: pendingOrder?.method ?: return
+        val ids = pendingCheckoutItemIds.ifEmpty { pendingOrder?.itemIds.orEmpty() }
+        ids.forEach { removeFromCart(it, method) }
+        pendingCheckoutMethod = null
+        pendingCheckoutItemIds = emptySet()
+    }
+
     fun toggleLike(goodsId: String) {
+        val liked = activeLiked()
         if (goodsId in liked) liked.remove(goodsId) else liked.add(goodsId)
     }
 
-    fun isLiked(goodsId: String): Boolean = goodsId in liked
+    fun isLiked(goodsId: String): Boolean = goodsId in activeLiked()
 
-    fun likedGoods(): List<GoodsUi> = goods.filter { it.id in liked }
+    fun likedGoods(): List<GoodsUi> = goods.filter { it.id in activeLiked() }
 
-    fun login() {
-        isLoggedIn = true
+    fun beginLogin() {
+        authStatus = AuthStatus.Loading
+    }
+
+    fun login(session: AuthSession? = null) {
+        authSession = session
+        mergeGuestDataIntoAccount()
+        authStatus = AuthStatus.Authenticated
+    }
+
+    fun failLogin() {
+        if (authStatus == AuthStatus.Loading) {
+            authStatus = AuthStatus.Guest
+        }
+    }
+
+    fun logout() {
+        authSession = null
+        authStatus = AuthStatus.Guest
+    }
+
+    private fun activeCart(method: CartDeliveryMethod) = when (method) {
+        CartDeliveryMethod.Pickup -> if (isLoggedIn) accountPickupCart else guestPickupCart
+        CartDeliveryMethod.Delivery -> if (isLoggedIn) accountDeliveryCart else guestDeliveryCart
+    }
+
+    private fun activeLiked() = if (isLoggedIn) accountLiked else guestLiked
+
+    private fun activeNotes() = if (isLoggedIn) accountNotes else guestNotes
+
+    private fun activeOrders() = if (isLoggedIn) accountOrders else guestOrders
+
+    private fun activeViewingRecords() = if (isLoggedIn) accountViewingRecords else guestViewingRecords
+
+    private fun upsertViewingRecordNote(artworkId: String, hasNote: Boolean) {
+        val records = activeViewingRecords()
+        val index = records.indexOfFirst { it.artworkId == artworkId }
+        if (index == -1) {
+            records.add(0, ViewingRecordUi(artworkId, "방금 전", hasNote))
+        } else {
+            val existing = records[index]
+            records[index] = existing.copy(hasNote = hasNote)
+        }
+    }
+
+    private fun mergeGuestDataIntoAccount() {
+        guestPickupCart.forEach { (goodsId, quantity) ->
+            accountPickupCart[goodsId] = (accountPickupCart[goodsId] ?: 0) + quantity
+        }
+        guestPickupCart.clear()
+
+        guestDeliveryCart.forEach { (goodsId, quantity) ->
+            accountDeliveryCart[goodsId] = (accountDeliveryCart[goodsId] ?: 0) + quantity
+        }
+        guestDeliveryCart.clear()
+
+        guestLiked.forEach { goodsId ->
+            if (goodsId !in accountLiked) accountLiked.add(goodsId)
+        }
+        guestLiked.clear()
+
+        guestNotes.forEach { (artworkId, note) ->
+            accountNotes[artworkId] = note
+        }
+        guestNotes.clear()
+
+        accountOrders.addAll(0, guestOrders.filter { guestOrder ->
+            accountOrders.none { it.orderNumber == guestOrder.orderNumber }
+        })
+        guestOrders.clear()
+
+        guestViewingRecords.forEach { guestRecord ->
+            val index = accountViewingRecords.indexOfFirst { it.artworkId == guestRecord.artworkId }
+            if (index == -1) {
+                accountViewingRecords.add(guestRecord)
+            } else {
+                val existing = accountViewingRecords[index]
+                accountViewingRecords[index] = existing.copy(hasNote = existing.hasNote || guestRecord.hasNote)
+            }
+        }
+        guestViewingRecords.clear()
     }
 }

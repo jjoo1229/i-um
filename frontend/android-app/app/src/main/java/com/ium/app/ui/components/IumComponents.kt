@@ -67,36 +67,45 @@ import com.ium.app.theme.IumTextTertiary
 fun IumBrandHeader(
     onMenuClick: (() -> Unit)? = null,
     onActionClick: (() -> Unit)? = null,
+    navigationIcon: ImageVector = Icons.Default.Menu,
+    navigationLabel: String = "메뉴",
     actionIcon: ImageVector = Icons.Default.Search,
     actionLabel: String = "검색",
 ) {
     Surface(color = IumBackground.copy(alpha = 0.95f), shadowElevation = 0.dp) {
         Column {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(64.dp)
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 12.dp),
             ) {
                 if (onMenuClick != null) {
-                    IconButton(onClick = onMenuClick) {
-                        Icon(Icons.Default.Menu, contentDescription = "메뉴", tint = IumBrand)
+                    IconButton(
+                        onClick = onMenuClick,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(44.dp),
+                    ) {
+                        Icon(navigationIcon, contentDescription = navigationLabel, tint = IumBrand)
                     }
-                } else {
-                    Spacer(Modifier.width(40.dp))
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Text("이음", style = MaterialTheme.typography.displayMedium.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize))
                     Text("I-um", style = MaterialTheme.typography.labelSmall)
                 }
                 if (onActionClick != null) {
-                    IconButton(onClick = onActionClick) {
+                    IconButton(
+                        onClick = onActionClick,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(44.dp),
+                    ) {
                         Icon(actionIcon, contentDescription = actionLabel, tint = IumBrand)
                     }
-                } else {
-                    Spacer(Modifier.width(40.dp))
                 }
             }
             HorizontalDivider(color = IumBorderSubtle.copy(alpha = 0.8f))
@@ -138,17 +147,13 @@ fun IumBottomBar(
     currentRoute: String?,
     onTabSelected: (Screen) -> Unit,
 ) {
+    val selectedTab = Screen.bottomTabForRoute(currentRoute)
     NavigationBar(
         containerColor = IumBackground,
         tonalElevation = 0.dp,
     ) {
         Screen.bottomTabs.forEach { screen ->
-            val selected = when {
-                screen == Screen.Home -> currentRoute == Screen.Home.route ||
-                    currentRoute == Screen.Artworks.route ||
-                    currentRoute?.startsWith("artwork/") == true
-                else -> currentRoute == screen.route
-            }
+            val selected = selectedTab == screen
             NavigationBarItem(
                 selected = selected,
                 onClick = { onTabSelected(screen) },
@@ -255,6 +260,7 @@ fun IumChipTabs(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(top = 8.dp)
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

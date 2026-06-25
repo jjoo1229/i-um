@@ -1,6 +1,12 @@
-package com.ium.app.ui.screens
+﻿package com.ium.app.ui.screens
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,31 +20,42 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.Nfc
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,6 +64,7 @@ import com.ium.app.data.ArtworkUi
 import com.ium.app.data.DemoIumRepository
 import com.ium.app.data.ExplanationMode
 import com.ium.app.data.GoodsUi
+import com.ium.app.data.IumApiClient
 import com.ium.app.navigation.Screen
 import com.ium.app.theme.IumBrand
 import com.ium.app.theme.IumBorderSubtle
@@ -58,6 +76,10 @@ import com.ium.app.ui.components.IumChipTabs
 import com.ium.app.ui.components.IumDetailTopBar
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 @Composable
 fun ArtworkDetailScreen(
@@ -67,12 +89,116 @@ fun ArtworkDetailScreen(
     onBack: () -> Unit,
     onNavigate: (String) -> Unit,
 ) {
-    val artwork = remember(artworkId) { repository.artwork(artworkId) }
-    if (fromNfc) repository.tagArtwork(artworkId)
+    val apiClient = remember { IumApiClient() }
+    var loadedArtwork by remember(artworkId) { mutableStateOf(repository.remoteArtwork(artworkId)) }
+    var isArtworkLoading by remember(artworkId) { mutableStateOf(loadedArtwork == null) }
+
+    LaunchedEffect(artworkId) {
+        if (loadedArtwork == null) {
+            isArtworkLoading = true
+            runCatching {
+                withContext(Dispatchers.IO) { apiClient.fetchArtworks() }
+            }.onSuccess { remoteArtworks ->
+                repository.replaceRemoteArtworks(remoteArtworks)
+                loadedArtwork = repository.remoteArtwork(artworkId)
+            }
+            isArtworkLoading = false
+        }
+    }
+
+    val artwork = loadedArtwork
+    if (artwork == null) {
+        ArtworkUnavailableScreen(
+            artworkId = artworkId,
+            isLoading = isArtworkLoading,
+            onBack = onBack,
+        )
+        return
+    }
+
+    var relatedGoods by remember(artwork.id) { mutableStateOf(repository.goodsForArtwork(artwork.id)) }
+    var isBookmarked by remember(artwork.id) { mutableStateOf(repository.isNfcTagged(artwork.id)) }
+    var showImageViewer by remember(artwork.id) { mutableStateOf(false) }
+
+    LaunchedEffect(artwork.id) {
+        relatedGoods = repository.goodsForArtwork(artwork.id)
+        runCatching {
+            withContext(Dispatchers.IO) { apiClient.fetchGoodsForArtwork(artwork.id) }
+        }.onSuccess { goods ->
+            val displayGoods = goods.map { it.copy(artworkId = artwork.id) }
+            repository.cacheGoodsForArtwork(artwork.id, displayGoods)
+            relatedGoods = displayGoods
+        }
+    }
 
     var tabIndex by remember { mutableIntStateOf(0) }
-    val modes = ExplanationMode.entries
+    val modes = ExplanationMode.entries.filter { it != ExplanationMode.FOREIGN }
+    val selectedMode = modes[tabIndex]
+    var aiExplanation by remember(artwork.id, selectedMode) {
+        mutableStateOf(repository.cachedAiExplanation(artwork.id, selectedMode).orEmpty())
+    }
+    var isAiExplanationLoading by remember(artwork.id, selectedMode) {
+        mutableStateOf(aiExplanation.isBlank())
+    }
+    var aiExplanationError by remember(artwork.id, selectedMode) { mutableStateOf<String?>(null) }
+    var suggestedQuestions by remember(artwork.id, selectedMode) {
+        mutableStateOf(repository.cachedSuggestedQuestions(artwork.id, selectedMode) ?: emptyList())
+    }
+    var isSuggestedQuestionsLoading by remember(artwork.id, selectedMode) { mutableStateOf(false) }
     val metadataRows = remember(artwork) { artwork.metadataRows() }
+
+    LaunchedEffect(artwork.id, selectedMode) {
+        val cachedExplanation = repository.cachedAiExplanation(artwork.id, selectedMode)
+        if (cachedExplanation != null) {
+            aiExplanation = cachedExplanation
+            isAiExplanationLoading = false
+            aiExplanationError = null
+            return@LaunchedEffect
+        }
+
+        aiExplanation = ""
+        aiExplanationError = null
+        isAiExplanationLoading = true
+        runCatching {
+            withContext(Dispatchers.IO) {
+                apiClient.fetchAiExplanation(artwork.id, selectedMode).content
+            }
+        }.onSuccess { content ->
+            val trimmed = content.trim()
+            aiExplanation = trimmed
+            if (trimmed.isNotBlank()) {
+                repository.cacheAiExplanation(artwork.id, selectedMode, trimmed)
+            } else {
+                aiExplanationError = "AI 해설을 아직 생성하지 못했습니다."
+            }
+        }.onFailure { error ->
+            aiExplanationError = error.message ?: "AI 해설을 불러오지 못했습니다."
+        }
+        isAiExplanationLoading = false
+    }
+
+    LaunchedEffect(artwork.id, selectedMode) {
+        val cachedQuestions = repository.cachedSuggestedQuestions(artwork.id, selectedMode)
+        if (cachedQuestions != null) {
+            suggestedQuestions = cachedQuestions
+            isSuggestedQuestionsLoading = false
+            return@LaunchedEffect
+        }
+
+        suggestedQuestions = emptyList()
+        isSuggestedQuestionsLoading = true
+        runCatching {
+            withContext(Dispatchers.IO) {
+                apiClient.fetchSuggestedQuestions(artwork.id, selectedMode).questions
+            }
+        }.onSuccess { questions ->
+            if (questions.isNotEmpty()) {
+                suggestedQuestions = questions
+                repository.cacheSuggestedQuestions(artwork.id, selectedMode, questions)
+            }
+        }
+        isSuggestedQuestionsLoading = false
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -86,8 +212,16 @@ fun ArtworkDetailScreen(
                     IconButton(onClick = { onNavigate(Screen.ArtworkNote.route(artwork.id)) }) {
                         Icon(Icons.Default.EditNote, contentDescription = "감상 메모", tint = IumBrand)
                     }
-                    IconButton(onClick = { repository.tagArtwork(artwork.id) }) {
-                        Icon(Icons.Default.BookmarkBorder, contentDescription = "저장", tint = IumBrand)
+                    IconButton(
+                        onClick = {
+                            isBookmarked = repository.toggleArtworkBookmark(artwork.id)
+                        },
+                    ) {
+                        Icon(
+                            if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            contentDescription = if (isBookmarked) "저장 해제" else "저장",
+                            tint = IumBrand,
+                        )
                     }
                 },
             )
@@ -101,7 +235,8 @@ fun ArtworkDetailScreen(
                             contentDescription = artwork.title,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(380.dp),
+                                .height(380.dp)
+                                .clickable { showImageViewer = true },
                             contentScale = ContentScale.Crop,
                         )
                         IconButton(
@@ -138,35 +273,15 @@ fun ArtworkDetailScreen(
                         metadataRows.forEach { row ->
                             MetaCell(row.label, row.value)
                         }
+                        CollapsibleOriginalDescription(artwork.summary)
                     }
                     HorizontalDivider(color = IumBorderSubtle)
                 }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(50))
-                        .background(IumSurfaceMuted)
-                        .border(1.dp, IumBorderSubtle, RoundedCornerShape(50))
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Nfc, null, tint = IumBrand, modifier = Modifier.size(20.dp))
-                        Text(
-                            if (repository.isNfcTagged(artwork.id)) "NFC 태깅으로 관람 기록에 저장됨"
-                            else "작품을 관람 기록에 저장할 수 있어요",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = IumTextSecondary,
-                        )
-                    }
-                    TextButton(onClick = { onNavigate(Screen.History.route) }) {
-                        Text("기록 보기", style = MaterialTheme.typography.labelSmall, color = IumBrand)
-                    }
-                }
-                Text(
-                    artwork.summary,
-                    style = MaterialTheme.typography.bodyLarge,
+                IumChipTabs(modes.map { it.label }, tabIndex) { tabIndex = it }
+                AiExplanationContent(
+                    text = aiExplanation,
+                    isLoading = isAiExplanationLoading,
+                    errorMessage = aiExplanationError,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
@@ -180,39 +295,24 @@ fun ArtworkDetailScreen(
                 ) {
                     Column {
                         Text("AI Guide", style = MaterialTheme.typography.labelSmall)
-                        Text("AI 해설", style = MaterialTheme.typography.displayMedium)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(IumSurfaceMuted)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text("약 1분", style = MaterialTheme.typography.labelSmall, color = IumBrand)
+                        Text("추천 질문", style = MaterialTheme.typography.displayMedium)
                     }
                 }
-                IumChipTabs(modes.map { it.label }, tabIndex) { tabIndex = it }
                 IumOutlinedCard(modifier = Modifier.padding(top = 12.dp)) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text(
-                            artwork.summary.toGuideLead(),
-                            style = MaterialTheme.typography.titleLarge.copy(color = IumBrand),
-                        )
-                        Text(
-                            repository.explanation(artwork.id, modes[tabIndex]),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        HorizontalDivider(color = IumBorderSubtle)
-                        Text("추천 질문", style = MaterialTheme.typography.labelSmall)
-                        repository.suggestedQuestions(artwork.id).take(2).forEach { q ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .border(1.dp, IumBorderSubtle, RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                            ) {
-                                Text(q, style = MaterialTheme.typography.labelSmall, color = IumTextSecondary)
+                        if (isSuggestedQuestionsLoading) {
+                            SuggestedQuestionSkeleton()
+                        } else {
+                            suggestedQuestions.take(3).forEach { q ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .border(1.dp, IumBorderSubtle, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                ) {
+                                    Text(q, style = MaterialTheme.typography.labelSmall, color = IumTextSecondary)
+                                }
                             }
                         }
                         IumPrimaryButton(
@@ -223,19 +323,256 @@ fun ArtworkDetailScreen(
                 }
             }
         }
-        item {
-            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                Text("Museum Goods", style = MaterialTheme.typography.labelSmall)
-                Text("관련 굿즈", style = MaterialTheme.typography.displayMedium)
-                Text(
-                    "작품의 색감과 분위기를 바탕으로 추천했어요.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-                )
+        if (relatedGoods.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                    Text("Museum Goods", style = MaterialTheme.typography.labelSmall)
+                    Text("관련 굿즈", style = MaterialTheme.typography.displayMedium)
+                    Text(
+                        "작품과 연결된 뮤지엄샵 굿즈를 추천해요.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                    )
+                }
+            }
+            item {
+                RelatedGoodsRail(relatedGoods, repository, onNavigate)
             }
         }
-        items(repository.goodsForArtwork(artwork.id)) { goods ->
-            GoodsRow(goods, repository, onNavigate)
+    }
+
+    if (showImageViewer) {
+        ArtworkImageViewer(
+            imageUrl = artwork.imageUrl,
+            title = artwork.title,
+            onDismiss = { showImageViewer = false },
+        )
+    }
+}
+
+
+@Composable
+private fun ArtworkImageViewer(
+    imageUrl: String,
+    title: String,
+    onDismiss: () -> Unit,
+) {
+    var scale by remember(imageUrl) { mutableStateOf(1f) }
+    var offset by remember(imageUrl) { mutableStateOf(Offset.Zero) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.94f)),
+        ) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = title,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    }
+                    .pointerInput(imageUrl) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                if (scale > 1f) {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                } else {
+                                    scale = 2.5f
+                                }
+                            },
+                        )
+                    }
+                    .pointerInput(imageUrl) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val nextScale = (scale * zoom).coerceIn(1f, 5f)
+                            scale = nextScale
+                            offset = if (nextScale == 1f) {
+                                Offset.Zero
+                            } else {
+                                offset + pan
+                            }
+                        }
+                    },
+                contentScale = ContentScale.Fit,
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(18.dp)
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f)),
+            ) {
+                Icon(Icons.Default.Close, contentDescription = "닫기", tint = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiExplanationContent(
+    text: String,
+    isLoading: Boolean,
+    errorMessage: String?,
+    modifier: Modifier = Modifier,
+) {
+    when {
+        isLoading -> AiExplanationSkeleton(modifier)
+        errorMessage != null -> Text(
+            errorMessage,
+            style = MaterialTheme.typography.bodyLarge,
+            color = IumTextSecondary,
+            modifier = modifier,
+        )
+        text.isNotBlank() -> Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = IumTextPrimary,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun SuggestedQuestionSkeleton() {
+    val brush = rememberArtworkSkeletonBrush()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        repeat(3) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(brush),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AiExplanationSkeleton(modifier: Modifier = Modifier) {
+    val brush = rememberArtworkSkeletonBrush()
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        repeat(4) { index ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(if (index == 3) 0.64f else 1f)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(brush),
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberArtworkSkeletonBrush(): Brush {
+    val transition = rememberInfiniteTransition(label = "artworkAiSkeleton")
+    val translate by transition.animateFloat(
+        initialValue = -350f,
+        targetValue = 900f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "artworkAiSkeletonTranslate",
+    )
+    return Brush.linearGradient(
+        colors = listOf(
+            IumSurfaceMuted,
+            IumSurfaceMuted.copy(alpha = 0.45f),
+            IumSurfaceMuted,
+        ),
+        start = Offset(translate, 0f),
+        end = Offset(translate + 350f, 350f),
+    )
+}
+
+@Composable
+private fun CollapsibleOriginalDescription(description: String) {
+    if (description.isBlank()) return
+
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { expanded = !expanded },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "설명",
+                style = MaterialTheme.typography.labelSmall,
+                color = IumTextTertiary,
+            )
+            Icon(
+                if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = if (expanded) "설명 접기" else "설명 펼치기",
+                tint = IumTextTertiary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        if (expanded) {
+            Text(
+                description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = IumTextSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ArtworkUnavailableScreen(
+    artworkId: String,
+    isLoading: Boolean,
+    onBack: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        IumDetailTopBar(
+            title = "\uC791\uD488 \uC0C1\uC138",
+            onBack = onBack,
+        )
+        IumOutlinedCard(
+            modifier = Modifier
+                .padding(horizontal = 24.dp, vertical = 24.dp)
+                .fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    if (isLoading) "\uC791\uD488 \uC815\uBCF4\uB97C \uBD88\uB7EC\uC624\uB294 \uC911\uC785\uB2C8\uB2E4" else "\uC791\uD488 \uC815\uBCF4\uB97C \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = IumTextPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "\uC791\uD488 ID: $artworkId",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = IumTextSecondary,
+                )
+            }
         }
     }
 }
@@ -260,19 +597,6 @@ private fun MetaCell(label: String, value: String) {
             color = IumTextPrimary,
             fontWeight = FontWeight.SemiBold,
         )
-    }
-}
-
-private fun String.toGuideLead(): String {
-    val normalized = trim()
-    if (normalized.isBlank()) {
-        return "작품의 특징과 감상 포인트를 AI 해설로 살펴보세요."
-    }
-    val firstSentenceEnd = normalized.indexOfAny(charArrayOf('.', '。', '!', '?'))
-    return if (firstSentenceEnd in 12..80) {
-        normalized.take(firstSentenceEnd + 1)
-    } else {
-        normalized.take(80).trimEnd() + if (normalized.length > 80) "..." else ""
     }
 }
 
@@ -305,53 +629,54 @@ private fun ArtworkUi.subtitleTitle(): String = hanjaTitle ?: titleEn
 private data class MetadataRow(val label: String, val value: String)
 
 @Composable
-private fun GoodsRow(goods: GoodsUi, repository: DemoIumRepository, onNavigate: (String) -> Unit) {
-    IumOutlinedCard(
-        modifier = Modifier
-            .padding(horizontal = 24.dp, vertical = 6.dp)
-            .fillMaxWidth(),
+private fun RelatedGoodsRail(goodsItems: List<GoodsUi>, repository: DemoIumRepository, onNavigate: (String) -> Unit) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 8.dp),
     ) {
-        Row(
-            Modifier.padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        items(goodsItems) { goods ->
+            RelatedGoodsCard(goods, repository, onNavigate)
+        }
+    }
+}
+
+@Composable
+private fun RelatedGoodsCard(goods: GoodsUi, repository: DemoIumRepository, onNavigate: (String) -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(132.dp)
+            .clickable { onNavigate(Screen.GoodsDetail.route(goods.id)) },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box {
             AsyncImage(
                 model = goods.imageUrl,
                 contentDescription = goods.name,
                 modifier = Modifier
-                    .size(96.dp)
-                    .clip(RoundedCornerShape(6.dp)),
+                    .fillMaxWidth()
+                    .height(132.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, IumBorderSubtle, RoundedCornerShape(8.dp)),
                 contentScale = ContentScale.Crop,
             )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(goods.name, style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
-                Text(goods.reason, style = MaterialTheme.typography.labelSmall, color = IumTextSecondary)
-                Text("${goods.price}원", style = MaterialTheme.typography.labelLarge, color = IumTextPrimary)
-            }
             IconButton(
                 onClick = { repository.toggleLike(goods.id) },
                 modifier = Modifier
-                    .size(40.dp)
+                    .align(Alignment.TopEnd)
+                    .padding(5.dp)
+                    .size(28.dp)
                     .clip(CircleShape)
-                    .border(1.dp, IumBorderSubtle, CircleShape),
+//                    .background(Color.White.copy(alpha = 0.9f)),
             ) {
                 Icon(
                     if (repository.isLiked(goods.id)) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     contentDescription = "찜",
                     tint = IumBrand,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(15.dp),
                 )
             }
-            IumPrimaryButton(
-                text = "담기",
-                onClick = {
-                    repository.addCart(goods.id)
-                    onNavigate(Screen.Cart.route)
-                },
-                modifier = Modifier.fillMaxWidth(0.22f),
-                filled = false,
-            )
         }
+        Text(goods.name, style = MaterialTheme.typography.labelLarge, color = IumTextPrimary, maxLines = 2)
+        Text("%,d원".format(goods.price), style = MaterialTheme.typography.labelSmall, color = IumBrand)
     }
 }
