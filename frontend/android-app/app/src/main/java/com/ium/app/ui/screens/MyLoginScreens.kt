@@ -494,6 +494,29 @@ private fun VerticalDivider() {
 @Composable
 private fun LikedGoodsPreview(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
     val likedGoods = repository.likedGoods().take(10)
+    if (likedGoods.isEmpty()) {
+        IumOutlinedCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("아직 찜한 굿즈가 없어요", style = MaterialTheme.typography.titleMedium, color = IumTextPrimary)
+                Text(
+                    "마음에 드는 뮤지엄 굿즈를 둘러보고 하트로 찜해두면 이곳에서 바로 다시 볼 수 있어요.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = IumTextSecondary,
+                )
+                IumPrimaryButton(
+                    text = "굿즈 둘러보러 가기",
+                    onClick = { onNavigate(Screen.Goods.route) },
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+        return
+    }
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(end = 2.dp),
