@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,13 +31,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +81,7 @@ import com.ium.app.ui.components.IumConfirmDialog
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
 import com.ium.app.ui.components.LoginCloseButton
+import kotlinx.coroutines.launch
 
 @Composable
 fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
@@ -291,21 +296,28 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
 private fun MyPageHeader(cartCount: Int, onCart: () -> Unit, onSettings: () -> Unit) {
     Surface(color = IumBackground.copy(alpha = 0.95f), shadowElevation = 0.dp) {
         Column {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(64.dp)
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 12.dp),
             ) {
-                Spacer(Modifier.width(72.dp))
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("이음", style = MaterialTheme.typography.displayMedium.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize))
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        "이음",
+                        style = MaterialTheme.typography.displayMedium.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize),
+                    )
                     Text("I-um", style = MaterialTheme.typography.labelSmall)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onSettings) {
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onSettings, modifier = Modifier.size(44.dp)) {
                         Icon(Icons.Outlined.Settings, contentDescription = "설정", tint = IumBrand)
                     }
                     Box(contentAlignment = Alignment.Center) {
@@ -673,11 +685,6 @@ fun ViewingHistoryScreen(
         IumDetailTopBar(
             title = "관람 기록",
             onBack = onBack,
-            actions = {
-                IconButton(onClick = {}) {
-                    Icon(Icons.Default.Search, contentDescription = "검색", tint = IumBrand)
-                }
-            },
         )
         val records = repository.viewingRecords
         var selectedFilter by remember(initialFilter) { mutableStateOf(ArchiveFilter.fromRouteValue(initialFilter)) }
@@ -873,88 +880,150 @@ private fun StatusPill(label: String, filled: Boolean) {
 
 @Composable
 fun LikedGoodsScreen(repository: DemoIumRepository, onBack: () -> Unit, onNavigate: (String) -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        IumDetailTopBar(
-            title = "찜한 굿즈",
-            onBack = onBack,
-            actions = {
-                Box(contentAlignment = Alignment.Center) {
-                    IconButton(onClick = {}) {
-                        Icon(Icons.Outlined.ShoppingBag, contentDescription = "장바구니", tint = IumBrand)
+    val likedGoods = repository.likedGoods()
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    val categories = likedGoods
+        .mapNotNull { it.category?.trim()?.takeIf(String::isNotBlank) }
+        .distinct()
+    val visibleGoods = selectedCategory?.let { category ->
+        likedGoods.filter { it.category?.trim() == category }
+    } ?: likedGoods
+    val gridState = rememberLazyGridState()
+    val coroutineScope = rememberCoroutineScope()
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            IumDetailTopBar(
+                title = "찜한 굿즈",
+                onBack = onBack,
+                actions = {
+                    Box(contentAlignment = Alignment.Center) {
+                        IconButton(onClick = { onNavigate(Screen.Cart.route) }) {
+                            Icon(Icons.Outlined.ShoppingBag, contentDescription = "장바구니", tint = IumBrand)
+                        }
+                        val count = repository.cartItems().sumOf { it.quantity }
+                        if (count > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 6.dp, end = 4.dp)
+                                    .clip(CircleShape)
+                                    .background(IumBrand)
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                            }
+                        }
                     }
-                    val count = repository.cartItems().sumOf { it.quantity }
-                    if (count > 0) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 6.dp, end = 4.dp)
-                                .clip(CircleShape)
-                                .background(IumBrand)
-                                .padding(horizontal = 5.dp, vertical = 1.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                },
+            )
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(start = 14.dp, top = 12.dp, end = 14.dp, bottom = 112.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(span = { GridItemSpan(2) }) {
+                    IumOutlinedCard {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Saved Goods", style = MaterialTheme.typography.labelSmall)
+                            Text("마음에 담아둔\n뮤지엄 굿즈", style = MaterialTheme.typography.displayMedium)
+                            Text(
+                                "작품을 보며 마음에 담아둔 굿즈를 한곳에 모았습니다. 전시장 픽업 예약이나 배송 결제로 바로 이어갈 수 있어요.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
                         }
                     }
                 }
-            },
-        )
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 14.dp, top = 36.dp, end = 14.dp, bottom = 112.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
-            verticalArrangement = Arrangement.spacedBy(34.dp),
-        ) {
-            item(span = { GridItemSpan(2) }) {
-                IumOutlinedCard {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Saved Goods", style = MaterialTheme.typography.labelSmall)
-                        Text("마음에 담아둔 뮤지엄 굿즈", style = MaterialTheme.typography.displayMedium)
+                item(span = { GridItemSpan(2) }) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(IumBrandSoft.copy(alpha = 0.55f))
+                            .border(1.dp, IumBorderSubtle, RoundedCornerShape(8.dp))
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Icon(Icons.Default.FavoriteBorder, contentDescription = null, tint = IumBrand, modifier = Modifier.size(20.dp))
                         Text(
-                            "작품을 보며 하트로 표시한 굿즈를 한곳에 모았습니다. 전시장 픽업 예약이나 배송 결제로 바로 이어갈 수 있어요.",
+                            "현재 이 기기에 저장된 찜 목록입니다. 로그인하면 계정에 동기화되어 다른 기기에서도 이어볼 수 있어요.",
                             style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
-            }
-            item(span = { GridItemSpan(2) }) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(IumBrandSoft.copy(alpha = 0.55f))
-                        .border(1.dp, IumBorderSubtle, RoundedCornerShape(8.dp))
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Icon(Icons.Default.FavoriteBorder, contentDescription = null, tint = IumBrand, modifier = Modifier.size(20.dp))
-                    Text(
-                        "현재 이 기기에 저장된 찜 목록입니다. 로그인하면 계정에 동기화되어 다른 기기에서도 이어볼 수 있어요.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
+                item(span = { GridItemSpan(2) }) {
+                    if (categories.isNotEmpty()) {
+                        LikedGoodsCategoryChips(
+                            categories = categories,
+                            selectedCategory = selectedCategory,
+                            onSelect = { category ->
+                                selectedCategory = if (selectedCategory == category) null else category
+                            },
+                        )
+                    }
+                }
+                items(visibleGoods) { goods ->
+                    LikedGoodsGridCard(
+                        goods = goods,
+                        repository = repository,
+                        onCardClick = { onNavigate(Screen.GoodsDetail.route(goods.id)) },
+                        onAddClick = { repository.addCart(goods.id) },
                     )
                 }
             }
-            item(span = { GridItemSpan(2) }) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ArchiveFilterChip("전체 ${repository.likedGoods().size}", selected = true)
-                    ArchiveFilterChip("최근 찜한순", selected = false)
-                    ArchiveFilterChip("픽업 가능", selected = false)
-                    ArchiveFilterChip("배송 가능", selected = false)
-                }
-            }
-            items(repository.likedGoods()) { goods ->
-                LikedGoodsGridCard(
-                    goods = goods,
-                    repository = repository,
-                    onCardClick = { onNavigate(Screen.GoodsDetail.route(goods.id)) },
-                    onAddClick = { repository.addCart(goods.id) },
+        }
+
+        FloatingActionButton(
+            onClick = { coroutineScope.launch { gridState.animateScrollToItem(0) } },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 16.dp)
+                .size(48.dp),
+            containerColor = Color.White,
+            contentColor = Color(0xFF757575),
+            shape = CircleShape,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
+        ) {
+            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "맨 위로")
+        }
+    }
+}
+
+@Composable
+private fun LikedGoodsCategoryChips(
+    categories: List<String>,
+    selectedCategory: String?,
+    onSelect: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        categories.forEach { category ->
+            val selected = selectedCategory == category
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (selected) IumBrand else IumSurface)
+                    .then(
+                        if (selected) Modifier else Modifier.border(1.dp, IumBorderSubtle, RoundedCornerShape(50)),
+                    )
+                    .clickable { onSelect(category) }
+                    .padding(horizontal = 22.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    category,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) Color.White else IumTextSecondary,
                 )
             }
         }
@@ -1032,3 +1101,4 @@ private fun LikedGoodsGridCard(
         }
     }
 }
+

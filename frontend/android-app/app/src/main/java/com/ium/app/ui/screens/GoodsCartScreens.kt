@@ -174,7 +174,6 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
             } ?: goodsItems
 
             GoodsTopBar(
-                likedCount = repository.likedGoods().size,
                 cartCount = repository.cartItems().sumOf { it.quantity },
                 onLiked = { onNavigate(Screen.LikedGoods.route) },
                 onCart = { onNavigate(Screen.Cart.route) },
@@ -256,35 +255,37 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
 
 @Composable
 private fun GoodsTopBar(
-    likedCount: Int,
     cartCount: Int,
     onLiked: () -> Unit,
     onCart: () -> Unit,
 ) {
     Surface(color = IumBackground.copy(alpha = 0.95f)) {
         Column {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(72.dp)
+                    .height(64.dp)
                     .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("추천 굿즈", style = MaterialTheme.typography.titleMedium, color = IumTextPrimary)
-                    Text("작품 기반 큐레이션", style = MaterialTheme.typography.bodyMedium, color = IumTextTertiary)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BadgeIconButton(
-                        count = likedCount,
-                        onClick = onLiked,
-                        icon = {
-                            Icon(Icons.Default.Favorite, contentDescription = "찜 목록", tint = IumBrand)
-                        },
+                    Text(
+                        "이음",
+                        style = MaterialTheme.typography.displayMedium.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize),
+                        color = IumTextPrimary,
                     )
+                    Text("I-um", style = MaterialTheme.typography.labelSmall, color = IumTextPrimary)
+                }
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onLiked, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Default.FavoriteBorder, contentDescription = "찜 목록", tint = IumBrand)
+                    }
                     BadgeIconButton(
                         count = cartCount,
                         onClick = onCart,
