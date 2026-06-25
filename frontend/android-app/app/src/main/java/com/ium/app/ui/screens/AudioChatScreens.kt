@@ -811,9 +811,11 @@ private fun segmentSeekPosition(durationMs: Int, segment: TranscriptSegment): In
 private fun activeTranscriptIndex(segments: List<TranscriptSegment>, progress: Float): Int {
     if (segments.isEmpty()) return 0
     val current = progress.coerceIn(0f, 1f)
-    return segments.indexOfFirst { current >= it.startProgress && current < it.endProgress }
-        .takeIf { it >= 0 }
-        ?: segments.lastIndex
+    val activeIndex = segments.indexOfFirst { current >= it.startProgress && current < it.endProgress }
+    if (activeIndex >= 0) return activeIndex
+
+    val previousIndex = segments.indexOfLast { current >= it.startProgress }
+    return previousIndex.coerceAtLeast(0)
 }
 private fun formatDuration(durationMs: Long): String {
     val totalSeconds = (durationMs / 1000).coerceAtLeast(0)
