@@ -12,6 +12,8 @@ val googleOAuthClientId = localProperties.getProperty("GOOGLE_OAUTH_CLIENT_ID")
     ?: "REPLACE_WITH_GOOGLE_WEB_CLIENT_ID.apps.googleusercontent.com"
 val iumApiBaseUrl = localProperties.getProperty("IUM_API_BASE_URL")
     ?: "http://10.0.2.2:8080"
+val tossPaymentsClientKey = localProperties.getProperty("TOSS_PAYMENTS_CLIENT_KEY")
+    ?: "test_ck_docs_Ovk5rk1EwkEbP0W43n07xlzm"
 
 plugins {
     id("com.android.application")
@@ -35,6 +37,7 @@ android {
         versionName = "0.1.0"
         resValue("string", "google_oauth_client_id", googleOAuthClientId)
         buildConfigField("String", "IUM_API_BASE_URL", "\"$iumApiBaseUrl\"")
+        buildConfigField("String", "TOSS_PAYMENTS_CLIENT_KEY", "\"$tossPaymentsClientKey\"")
     }
 
     compileOptions {

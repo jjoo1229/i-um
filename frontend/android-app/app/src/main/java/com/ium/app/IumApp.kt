@@ -51,7 +51,10 @@ import com.ium.app.ui.screens.LikedGoodsScreen
 import com.ium.app.ui.screens.LoginScreen
 import com.ium.app.ui.screens.MyPageScreen
 import com.ium.app.ui.screens.NfcGuideScreen
+import com.ium.app.ui.screens.OrderCompleteScreen
+import com.ium.app.ui.screens.OrderHistoryScreen
 import com.ium.app.ui.screens.SearchScreen
+import com.ium.app.ui.screens.TossPaymentScreen
 import com.ium.app.ui.screens.SettingsScreen
 import com.ium.app.ui.screens.SplashScreen
 import com.ium.app.ui.screens.ViewingHistoryScreen
@@ -242,12 +245,7 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
                 NavHost(
                     navController = navController,
                     startDestination = Screen.Splash.route,
-                    // NFC 화면일 때는 Scaffold가 하단 내비게이션 바 영역에 부여한 하단 패딩만 적용받도록 제어합니다.
-                    modifier = when {
-                        isSplashScreen -> Modifier.fillMaxSize()
-                        isNfcScreen -> Modifier.padding(bottom = padding.calculateBottomPadding())
-                        else -> Modifier.padding(padding)
-                    },
+                    modifier = if (isSplashScreen) Modifier.fillMaxSize() else Modifier.padding(padding),
                 ) {
                     composable(Screen.Splash.route) {
                         SplashScreen {
@@ -371,7 +369,14 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
                     composable(Screen.Cart.route) {
                         CartScreen(
                             repository,
-                            onBack = { navController.popBackStack() },
+                            onBack = {
+                                navController.navigate(Screen.Goods.route) {
+                                    popUpTo(Screen.Cart.route) {
+                                        inclusive = true
+                                    }
+                                    launchSingleTop = true
+                                }
+                            },
                             onCheckout = { method -> navigateProtected(Screen.Checkout.route(method.name.lowercase())) },
                             onLogin = { method -> requestLogin(Screen.Checkout.route(method.name.lowercase())) },
                             onNavigate = { route -> navController.navigate(route) },
@@ -386,12 +391,127 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
                             else -> CartDeliveryMethod.Pickup
                         }
                         if (repository.isLoggedIn) {
-                            CheckoutScreen(repository, checkoutMethod) { navController.popBackStack() }
+                            CheckoutScreen(
+                                repository = repository,
+                                method = checkoutMethod,
+                                onBack = { navController.popBackStack() },
+                                onPayment = { method ->
+                                    navController.navigate(Screen.Payment.route(method.name.lowercase())) {
+                                        popUpTo(Screen.Cart.route) {
+                                            inclusive = false
+                                        }
+                                        launchSingleTop = true
+                                    }
+                                },
+                            )
                         } else {
                             LaunchedEffect(Unit) {
                                 requestLogin(Screen.Checkout.route(checkoutMethod.name.lowercase()))
                             }
                         }
+                    }
+                    composable(
+                        Screen.Payment.route,
+                        arguments = listOf(navArgument("method") { type = NavType.StringType }),
+                    ) { entry ->
+                        val paymentMethod = when (entry.arguments?.getString("method")) {
+                            "delivery" -> CartDeliveryMethod.Delivery
+                            else -> CartDeliveryMethod.Pickup
+                        }
+                        TossPaymentScreen(
+                            repository = repository,
+                            method = paymentMethod,
+                            onBack = {
+                                val returnedToCart = navController.popBackStack(Screen.Cart.route, inclusive = false)
+                                if (!returnedToCart) {
+                                    navController.navigate(Screen.Cart.route) {
+                                        popUpTo(Screen.Payment.route(paymentMethod.name.lowercase())) {
+                                            inclusive = true
+                                        }
+                                        launchSingleTop = true
+                                    }
+                                }
+                            },
+                            onPaymentFinished = {
+                                navController.navigate(Screen.OrderComplete.route(paymentMethod.name.lowercase())) {
+                                    popUpTo(Screen.Cart.route) {
+                                        inclusive = true
+                                    }
+                                    launchSingleTop = true
+                                }
+                            },
+                        )
+                    }
+                    composable(
+                        Screen.OrderComplete.route,
+                        arguments = listOf(navArgument("method") { type = NavType.StringType }),
+                    ) { entry ->
+                        val orderMethod = when (entry.arguments?.getString("method")) {
+                            "delivery" -> CartDeliveryMethod.Delivery
+                            else -> CartDeliveryMethod.Pickup
+                        }
+                        OrderCompleteScreen(
+                            repository = repository,
+                            method = orderMethod,
+                            orderNumber = null,
+                            onClose = {
+                                navController.navigate(Screen.Goods.route) {
+                                    popUpTo(Screen.Cart.route) {
+                                        inclusive = true
+                                    }
+                                    launchSingleTop = true
+                                }
+                            },
+                            onContinueShopping = {
+                                navController.navigate(Screen.Goods.route) {
+                                    popUpTo(Screen.Cart.route) {
+                                        inclusive = true
+                                    }
+                                    launchSingleTop = true
+                                }
+                            },
+                            onOrderHistory = {
+                                navController.navigate(Screen.OrderHistory.route) {
+                                    popUpTo(Screen.Cart.route) {
+                                        inclusive = true
+                                    }
+                                    launchSingleTop = true
+                                }
+                            },
+                        )
+                    }
+                    composable(Screen.OrderHistory.route) {
+                        OrderHistoryScreen(
+                            repository = repository,
+                            onBack = {
+                                navController.navigate(Screen.My.route) {
+                                    popUpTo(Screen.OrderHistory.route) {
+                                        inclusive = true
+                                    }
+                                    launchSingleTop = true
+                                }
+                            },
+                            onOrderDetail = { orderNumber -> navController.navigate(Screen.OrderDetail.route(orderNumber)) },
+                        )
+                    }
+                    composable(
+                        Screen.OrderDetail.route,
+                        arguments = listOf(navArgument("orderNumber") { type = NavType.StringType }),
+                    ) { entry ->
+                        val orderNumber = entry.arguments?.getString("orderNumber").orEmpty()
+                        val order = repository.orderByNumber(orderNumber)
+                        OrderCompleteScreen(
+                            repository = repository,
+                            method = order?.method ?: CartDeliveryMethod.Pickup,
+                            orderNumber = orderNumber,
+                            onClose = { navController.popBackStack() },
+                            onContinueShopping = {
+                                navController.navigate(Screen.Goods.route) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onOrderHistory = { navController.popBackStack() },
+                        )
                     }
                     composable(Screen.Login.route) {
                         LoginScreen(

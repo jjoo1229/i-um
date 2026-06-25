@@ -1,8 +1,10 @@
-﻿package com.ium.app.data
+package com.ium.app.data
 
 import com.ium.app.BuildConfig
+import java.text.SimpleDateFormat
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,6 +32,82 @@ class IumApiClient(
     fun fetchGoods(): List<GoodsUi> = fetchGoods(baseUrl)
 
     fun fetchGoodsForArtwork(artworkId: String): List<GoodsUi> = fetchGoodsForArtwork(baseUrl, artworkId)
+
+    fun fetchOrders(userId: String): List<PendingOrderUi> {
+        val connection = URL("$baseUrl/api/orders").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("X-Demo-User-Id", userId)
+
+            val status = connection.responseCode
+            val body = if (status in 200..299) {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IllegalStateException("$baseUrl orders $status $error")
+            }
+            parseOrders(body)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun createOrder(
+        userId: String,
+        order: PendingOrderUi,
+        items: List<CartItemUi>,
+        totalAmount: Int,
+        paymentMethod: String = "토스페이먼츠",
+    ) {
+        val body = JSONObject()
+            .put("orderNumber", order.orderNumber)
+            .put("method", order.method.name)
+            .put("customerName", order.customerName)
+            .put("phone", order.phone)
+            .put("pickupShopName", order.pickupShopName)
+            .put("address", order.address)
+            .put("deliveryRequest", order.deliveryRequest)
+            .put("paymentMethod", paymentMethod)
+            .put("totalAmount", totalAmount)
+            .put(
+                "items",
+                JSONArray().apply {
+                    items.forEach { item ->
+                        put(
+                            JSONObject()
+                                .put("goodsId", item.goods.id)
+                                .put("quantity", item.quantity)
+                                .put("unitPrice", item.goods.price),
+                        )
+                    }
+                },
+            )
+        val connection = URL("$baseUrl/api/orders").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.doOutput = true
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("X-Demo-User-Id", userId)
+            connection.outputStream.use { output ->
+                output.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IllegalStateException("$baseUrl orders $status $error")
+            }
+            Unit
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     private fun fetchCurrentExhibitions(baseUrl: String): List<ExhibitionUi> {
         val connection = URL("$baseUrl/api/exhibitions?status=CURRENT").openConnection() as HttpURLConnection
@@ -310,26 +388,84 @@ class IumApiClient(
     private fun parseGoods(body: String, baseUrl: String): List<GoodsUi> {
         val array = JSONArray(body)
         return List(array.length()) { index -> array.getJSONObject(index) }
+            .map { item -> parseGoodsItem(item, baseUrl) }
+    }
+
+    private fun parseOrders(body: String): List<PendingOrderUi> {
+        val array = JSONArray(body)
+        return List(array.length()) { index -> array.getJSONObject(index) }
             .map { item ->
-                val artwork = item.optJSONObject("artwork")
-                val localImageUrl = normalizeBackendAssetUrl(item.optNullableString("localImageUrl"), baseUrl)
-                val imageUrl = localImageUrl ?: item.optNullableString("imageUrl").orEmpty()
-                GoodsUi(
-                    id = item.optNullableString("id").orEmpty(),
-                    name = item.optNullableString("name") ?: "Museum goods",
-                    price = item.optInt("price", 0),
-                    artworkId = artwork?.optNullableString("id") ?: item.optNullableString("artworkId").orEmpty(),
-                    reason = item.optNullableString("recommendationReason")
-                        ?: item.optNullableString("description")
-                        ?: item.optNullableString("category")
-                        ?: "National Museum of Korea goods",
-                    imageUrl = imageUrl,
-                    localImageUrl = localImageUrl,
-                    sourceUrl = item.optNullableString("sourceUrl"),
-                    category = item.optNullableString("category"),
-                    soldOut = item.optBoolean("soldOut", false),
+                val method = when (item.optNullableString("method")) {
+                    CartDeliveryMethod.Delivery.name -> CartDeliveryMethod.Delivery
+                    else -> CartDeliveryMethod.Pickup
+                }
+                val orderItems = item.optJSONArray("items") ?: JSONArray()
+                val cartItems = List(orderItems.length()) { index ->
+                    val orderItem = orderItems.getJSONObject(index)
+                    val goods = parseGoodsItem(orderItem.getJSONObject("goods"), baseUrl)
+                    CartItemUi(
+                        goods = goods.copy(price = orderItem.optInt("unitPrice", goods.price)),
+                        quantity = orderItem.optInt("quantity", 1),
+                    )
+                }
+                PendingOrderUi(
+                    orderNumber = item.optNullableString("orderNumber").orEmpty(),
+                    method = method,
+                    items = cartItems,
+                    itemIds = cartItems.map { it.goods.id }.toSet(),
+                    customerName = item.optNullableString("customerName").orEmpty(),
+                    phone = item.optNullableString("phone").orEmpty(),
+                    pickupShopName = item.optNullableString("pickupShopName"),
+                    address = item.optNullableString("address"),
+                    deliveryRequest = item.optNullableString("deliveryRequest"),
+                    status = parseOrderStatus(item.optNullableString("status"), method),
+                    orderedAtMillis = parseOrderedAt(item.optNullableString("orderedAt")),
                 )
             }
+    }
+
+    private fun parseGoodsItem(item: JSONObject, baseUrl: String): GoodsUi {
+        val artwork = item.optJSONObject("artwork")
+        val localImageUrl = normalizeBackendAssetUrl(item.optNullableString("localImageUrl"), baseUrl)
+        val imageUrl = localImageUrl ?: item.optNullableString("imageUrl").orEmpty()
+        return GoodsUi(
+            id = item.optNullableString("id").orEmpty(),
+            name = item.optNullableString("name") ?: "Museum goods",
+            price = item.optInt("price", 0),
+            artworkId = artwork?.optNullableString("id") ?: item.optNullableString("artworkId").orEmpty(),
+            reason = item.optNullableString("recommendationReason")
+                ?: item.optNullableString("description")
+                ?: item.optNullableString("category")
+                ?: "National Museum of Korea goods",
+            imageUrl = imageUrl,
+            localImageUrl = localImageUrl,
+            sourceUrl = item.optNullableString("sourceUrl"),
+            category = item.optNullableString("category"),
+            soldOut = item.optBoolean("soldOut", false),
+        )
+    }
+
+    private fun parseOrderStatus(status: String?, method: CartDeliveryMethod): String = when (status) {
+        "PAYMENT_COMPLETED" -> if (method == CartDeliveryMethod.Delivery) "결제완료" else "주문 접수"
+        "PRODUCT_PREPARING" -> "상품 준비중"
+        "DELIVERY_SHIPPING" -> "배송중"
+        "DELIVERY_COMPLETED" -> "배송 완료"
+        "PICKUP_COMPLETED" -> "픽업 완료"
+        else -> status?.takeIf { it.isNotBlank() } ?: "상품 준비중"
+    }
+
+    private fun parseOrderedAt(value: String?): Long {
+        if (value.isNullOrBlank()) return System.currentTimeMillis()
+        val normalized = value.replace(Regex("\\.(\\d{3})\\d+"), ".$1")
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+        )
+        return patterns.firstNotNullOfOrNull { pattern ->
+            runCatching {
+                SimpleDateFormat(pattern, Locale.US).parse(normalized)?.time
+            }.getOrNull()
+        } ?: System.currentTimeMillis()
     }
 
     private fun normalizeBackendAssetUrl(rawUrl: String?, baseUrl: String): String? {

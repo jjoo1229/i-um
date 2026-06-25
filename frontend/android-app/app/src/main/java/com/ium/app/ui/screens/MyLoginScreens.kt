@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +72,7 @@ import com.ium.app.theme.IumTextPrimary
 import com.ium.app.theme.IumTextSecondary
 import com.ium.app.theme.IumTextTertiary
 import com.ium.app.ui.components.IumDetailTopBar
+import com.ium.app.ui.components.IumConfirmDialog
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
 import com.ium.app.ui.components.LoginCloseButton
@@ -208,6 +208,62 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
                 }
             }
             item {
+                Text("주문 관리", style = MaterialTheme.typography.displayMedium)
+            }
+            item {
+                val orders = repository.orderHistory()
+                val latestOrder = orders.firstOrNull()
+                IumOutlinedCard(onClick = { onNavigate(Screen.OrderHistory.route) }) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(IumBrandSoft),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Outlined.ShoppingBag,
+                                contentDescription = null,
+                                tint = IumBrand,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("결제내역", style = MaterialTheme.typography.titleMedium, color = IumTextPrimary)
+                                Text(
+                                    "${orders.size}건",
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(IumBrandSoft.copy(alpha = 0.72f))
+                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = IumBrand,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Text(
+                                latestOrder?.let { "최근 주문 ${it.status} · ${it.method.label}" } ?: "픽업/배송 주문 상태를 확인해 보세요.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = IumTextSecondary,
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "결제내역 보기",
+                            tint = IumBrand,
+                        )
+                    }
+                }
+            }
+            item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -308,35 +364,16 @@ fun SettingsScreen(repository: DemoIumRepository, onBack: () -> Unit) {
     }
 
     if (showLogoutDialog) {
-        AlertDialog(
-            onDismissRequest = { showLogoutDialog = false },
-            title = { Text("로그아웃", style = MaterialTheme.typography.titleLarge) },
-            text = { Text("로그아웃 하시겠습니까?", style = MaterialTheme.typography.bodyMedium) },
-            dismissButton = {
-                Text(
-                    "취소",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = IumTextSecondary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { showLogoutDialog = false }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                )
-            },
-            confirmButton = {
-                Text(
-                    "확인",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = IumBrand,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            showLogoutDialog = false
-                            repository.logout()
-                            onBack()
-                        }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                )
+        IumConfirmDialog(
+            title = "로그아웃",
+            message = "로그아웃 하시겠습니까?",
+            dismissLabel = "취소",
+            confirmLabel = "확인",
+            onDismiss = { showLogoutDialog = false },
+            onConfirm = {
+                showLogoutDialog = false
+                repository.logout()
+                onBack()
             },
         )
     }
