@@ -1,0 +1,83 @@
+[
+  {
+    "experienceId": "pensive-quiz-001",
+    "artifactName": "\ubc18\uac00\uc0ac\uc720\uc0c1",
+    "relatedArtworkId": "kcisa-cpm-003-1256",
+    "title": "\ubc18\uac00\uc0ac\uc720\uc0c1 \uc544-\ud558 \ud034\uc988",
+    "locationLabel": "\uc0ac\uc720\uc758 \ubc29",
+    "contentType": "QUIZ",
+    "contentData": {
+      "question": "\ubc18\uac00\uc0ac\uc720\uc0c1\uc758 '\ubc18\uac00'\ub294 \uc5b4\ub5a4 \uc790\uc138\ub97c \uc758\ubbf8\ud560\uae4c\uc694?",
+      "options": [
+        "\uc591\ub2e4\ub9ac\ub97c \uc644\uc804\ud788 \uaf2c\uace0 \uc549\uc740 \uc790\uc138",
+        "\ud55c\ucabd \ub2e4\ub9ac\ub97c \ub2e4\ub978 \ucabd \ubb34\ub98e \uc704\uc5d0 \uc5b9\uc740 \uc790\uc138",
+        "\uc11c\uc11c \ud55c\ucabd \uc190\uc744 \ubea8\uc5d0 \ub304 \uc790\uc138"
+      ],
+      "correctAnswerIndex": 1,
+      "description": "\uc544\ud558! '\ubc18\uac00'\ub294 \ud55c\ucabd \ub2e4\ub9ac\ub97c \ub2e4\ub978 \ud3b8 \ubb34\ub98e\uc5d0 \uc5b9\ub294 \uc790\uc138\ub97c \ub9d0\ud574\uc694. \uc0ac\uc720\ub294 \uc778\uac04\uc758 \uc0dd\ub85c\ubcd1\uc0ac\ub97c \uace0\ub1cc\ud558\uba70 \uc0dd\uac01\uc5d0 \uc7a0\uae34 \uc0c1\ud0dc\ub97c \ub73b\ud55c\ub2f5\ub2c8\ub2e4."
+    }
+  },
+  {
+    "experienceId": "comb-pattern-puzzle-001",
+    "artifactName": "\ube57\uc0b4\ubb34\ub2ac\ud1a0\uae30",
+    "relatedArtworkId": "kcisa-cpm-003-859",
+    "title": "\ud1a0\uae30 \uc870\uac01 \ub9de\ucd94\uae30",
+    "locationLabel": "\uc120\uc0ac\u00b7\uace0\ub300\uad00",
+    "contentType": "PUZZLE",
+    "contentData": {
+      "hint": "\uae68\uc9c4 \ube57\uc0b4\ubb34\ub2ac\ud1a0\uae30 \uc870\uac01 3\uac1c\ub97c \uc81c\uc790\ub9ac\uc5d0 \ub9de\ucdb0\ubcf4\uc138\uc694!",
+      "totalPieces": 3,
+      "pieces": [
+        {
+          "pieceId": "p1",
+          "targetX": 612,
+          "targetY": 587,
+          "imgUrl": "demo/puzzle/comb_pattern_piece_1.png",
+          "pieceWidth": 429,
+          "pieceHeight": 626,
+          "startX": 48,
+          "startY": 2096
+        },
+        {
+          "pieceId": "p2",
+          "targetX": 293,
+          "targetY": 814,
+          "imgUrl": "demo/puzzle/comb_pattern_piece_2.png",
+          "pieceWidth": 187,
+          "pieceHeight": 219,
+          "startX": 525,
+          "startY": 2096
+        },
+        {
+          "pieceId": "p3",
+          "targetX": 488,
+          "targetY": 1125,
+          "imgUrl": "demo/puzzle/comb_pattern_piece_3.png",
+          "pieceWidth": 441,
+          "pieceHeight": 255,
+          "startX": 760,
+          "startY": 2096
+        }
+      ],
+      "successMessage": "\uc544\ud558! \ube57\uc0b4\ubb34\ub2ac\ud1a0\uae30\ub294 \ubc14\ub2e5\uc774 \ubf40\uc871\ud574\uc11c \ubaa8\ub798\ub098 \uc9c4\ud759\uc5d0 \ubc15\uc544 \uc0ac\uc6a9\ud588\ub2f5\ub2c8\ub2e4.",
+      "boardImageUrl": "demo/puzzle/comb_pattern_board.png",
+      "boardWidth": 1377,
+      "boardHeight": 2048,
+      "snapTolerance": 54
+    }
+  },
+  {
+    "experienceId": "incense-story-001",
+    "artifactName": "\uccad\uc790 \ud22c\uac01\uce60\ubcf4\ubb38\ud5a5\ub85c",
+    "relatedArtworkId": "kcisa-cpm-003-1686",
+    "title": "\ud5a5\ub85c\uc5d0 \ud5a5 \ud53c\uc6cc\ubcf4\uae30",
+    "locationLabel": "\ub3c4\uc790\uacf5\uc608\uc2e4",
+    "contentType": "STORY",
+    "contentData": {
+      "videoUrl": "https://dummy-assets/videos/incense_burner.mp4",
+      "interactionPrompt": "\ud654\uba74\uc758 \ud5a5\ub85c\ub97c \ud0ed\ud558\uc5ec \ud5a5\uc744 \ud53c\uc6cc\ubcf4\uc138\uc694!",
+      "successEffect": "\ud5a5\uc5f0\uae30\uac00 \ud53c\uc5b4\uc624\ub985\ub2c8\ub2e4",
+      "description": "\uc544\ud558! \uc774 \ud5a5\ub85c\ub294 \uce60\ubcf4\ubb34\ub2ac\ub85c \ub6ab\ub9b0 \uad6c\uba4d \uc0ac\uc774\ub85c \ud5a5 \uc5f0\uae30\uac00 \uc740\uc740\ud558\uac8c \ud53c\uc5b4\uc624\ub974\ub3c4\ub85d \uc815\uad50\ud558\uac8c \uc124\uacc4\ub418\uc5c8\uc5b4\uc694."
+    }
+  }
+]

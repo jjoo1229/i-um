@@ -14,6 +14,8 @@ public class Artwork {
     private String yearLabel;
     private String material;
     private String imageUrl;
+    private String localImageUrl;
+    private String thumbnailUrl;
     private String summary;
     private String source;
     private String externalId;
@@ -152,6 +154,19 @@ public class Artwork {
 
     public String getImageUrl() {
         return imageUrl;
+    }
+
+    public String getLocalImageUrl() {
+        return localImageUrl;
+    }
+
+    public String getThumbnailUrl() {
+        return thumbnailUrl;
+    }
+
+    public void updateCachedImages(String localImageUrl, String thumbnailUrl) {
+        this.localImageUrl = localImageUrl;
+        this.thumbnailUrl = thumbnailUrl;
     }
 
     public String getSummary() {

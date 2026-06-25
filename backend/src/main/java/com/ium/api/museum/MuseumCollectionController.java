@@ -15,9 +15,11 @@ import org.springframework.http.HttpStatus;
 @Tag(name = "박물관 데이터 import", description = "국립중앙박물관 KCISA 소장품 API 데이터를 내부 DB로 가져오는 API")
 public class MuseumCollectionController {
     private final KcisaCollectionImportService importer;
+    private final DemoAssetPreparationService demoAssets;
 
-    public MuseumCollectionController(KcisaCollectionImportService importer) {
+    public MuseumCollectionController(KcisaCollectionImportService importer, DemoAssetPreparationService demoAssets) {
         this.importer = importer;
+        this.demoAssets = demoAssets;
     }
 
     @PostMapping("/import")
@@ -40,6 +42,25 @@ public class MuseumCollectionController {
         return importer.importPage(pageNo, numOfRows);
     }
 
+    @PostMapping("/demo/prepare")
+    @Operation(
+            summary = "데모 데이터와 사전 생성 자산 준비",
+            description = "KCISA 소장품 100개를 가져오고 이미지를 로컬 캐시한 뒤, 대표 10개 작품의 도슨트 스크립트와 Qwen TTS 오디오를 생성합니다."
+    )
+    DemoAssetPreparationService.DemoPrepareResult prepareDemoAssets(
+            @Parameter(description = "가져올 작품 수. 0이면 기존 DB 데이터만 캐시합니다. 0부터 100까지 허용합니다.", example = "100")
+            @RequestParam(name = "importCount", defaultValue = "100") int importCount,
+            @Parameter(description = "음성 도슨트를 생성할 대표 작품 수. 1부터 20까지 허용합니다.", example = "10")
+            @RequestParam(name = "audioCount", defaultValue = "10") int audioCount
+    ) {
+        if (importCount < 0 || importCount > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "importCount must be between 0 and 100");
+        }
+        if (audioCount < 1 || audioCount > 20) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "audioCount must be between 1 and 20");
+        }
+        return demoAssets.prepare(importCount, audioCount);
+    }
     @PostMapping("/metadata/backfill")
     @Operation(
             summary = "기존 소장품 메타데이터 보강",

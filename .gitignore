@@ -1,19 +1,44 @@
+# IDE / editor
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Gradle / Java / Kotlin build outputs
 .gradle/
 build/
 **/build/
-.idea/
-*.iml
-local.properties
+**/bin/
+*.class
 
-# Eclipse / STS project files
+# Eclipse / STS
 .classpath
 .project
 .settings/
-**/bin/
 
+# Local config / secrets
 .env
-*.log
-*.litertlm
-models/
+*.env
+local.properties
 
+# Logs
+*.log
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# AI / model artifacts
+models/
+*.litertlm
+
+# Generated media / runtime uploads
+backend/uploads/
+output/
+
+# Local database volume
 ium_postgres_data/
