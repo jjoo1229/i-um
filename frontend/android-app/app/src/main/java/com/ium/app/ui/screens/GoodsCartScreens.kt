@@ -182,9 +182,9 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = 14.dp, top = 36.dp, end = 14.dp, bottom = 112.dp),
+                contentPadding = PaddingValues(start = 14.dp, top = 12.dp, end = 14.dp, bottom = 112.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
-                verticalArrangement = Arrangement.spacedBy(34.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(span = { GridItemSpan(2) }) {
                     if (isGoodsLoading) {
