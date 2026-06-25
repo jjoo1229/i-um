@@ -16,6 +16,8 @@ object DemoImages {
         "https://lh3.googleusercontent.com/aida-public/AB6AXuBGmxotLwLNn3dYht4XXtOvfSRTELiyvpvyy-Ds7T2msDxQi4pwEjvMFUZACBfCbNpccvJbu-zq0dh4nrRMCO59rvxcie-PAlHPc6QEo_mnqBwESCaNfl9hSiLAkZQzaVkgB-hixFOC9s3gUbEuhBWwwk35_DlM7SMwbll3-_9UDvY4zMjvlTRrxEXZlCnDedWB2Pk5_Q9pHMxHInrx2fFtGYWjYQqCkwlMXgQr3dvwnybwchtA4ozs88TsIALxB-dfaUg7ZwNsRsVG"
     const val PENSIVE_BODHISATTVA =
         "https://www.museum.go.kr/upload/content/content_2021111616381156707.jpg"
+    const val COMB_PATTERN_POTTERY =
+        "file:///android_asset/demo/puzzle/comb_pattern_preview.png"
 }
 
 class DemoIumRepository {
@@ -70,6 +72,27 @@ class DemoIumRepository {
             location = "1관 2실",
             summary = "세잔은 자연을 단단한 구조와 색면으로 다시 바라보게 하는 작품을 남겼습니다.",
             imageUrl = DemoImages.WATER_LILIES,
+        ),
+        ArtworkUi(
+            id = "comb-pattern-pottery",
+            title = "빗살무늬토기",
+            titleEn = "Comb-pattern Pottery",
+            artist = "작자 미상",
+            year = "신석기시대",
+            material = "토제",
+            location = "선사·고대관",
+            summary = "표면에 빗살처럼 반복되는 선무늬가 새겨진 신석기시대 토기입니다. 뾰족한 바닥을 모래나 흙에 꽂아 생활 속 그릇으로 사용했을 가능성이 큽니다.",
+            imageUrl = DemoImages.COMB_PATTERN_POTTERY,
+            localImageUrl = DemoImages.COMB_PATTERN_POTTERY,
+            source = "DEMO",
+            externalId = "comb-pattern-pottery",
+            sourceUrl = "https://www.museum.go.kr/MUSEUM/contents/M0202010000.do",
+            sizing = "높이 약 40cm 내외",
+            englishTitle = "Comb-pattern Pottery",
+            period = "한국 - 신석기",
+            materialDetail = "흙",
+            category = "생활문화 - 식생활 - 음식기 - 토기",
+            excavationPlace = "한반도 일대",
         ),
     )
 
