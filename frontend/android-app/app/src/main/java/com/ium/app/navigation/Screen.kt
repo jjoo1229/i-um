@@ -53,5 +53,43 @@ sealed class Screen(val route: String, val tabLabel: String? = null) {
 
     companion object {
         val bottomTabs = listOf(Home, NfcGuide, Goods, My)
+
+        fun bottomTabForRoute(route: String?): Screen? = when {
+            route == null -> null
+            route == Splash.route || route == Login.route -> null
+            route == Home.route ||
+                route == Artworks.route ||
+                route == Search.route ||
+                route == Artwork.route ||
+                route.startsWith("artwork/") ||
+                route == Experience.route ||
+                route.startsWith("experience/") ||
+                route == ArtworkNote.route ||
+                route.startsWith("artwork-note/") ||
+                route == Audio.route ||
+                route.startsWith("audio/") ||
+                route == Chat.route ||
+                route.startsWith("chat/") -> Home
+            route == NfcGuide.route -> NfcGuide
+            route == Goods.route ||
+                route == GoodsDetail.route ||
+                route.startsWith("goods/") ||
+                route == Cart.route ||
+                route == Checkout.route ||
+                route.startsWith("checkout/") ||
+                route == Payment.route ||
+                route.startsWith("payment/") ||
+                route == OrderComplete.route ||
+                route.startsWith("order-complete/") -> Goods
+            route == My.route ||
+                route == History.route ||
+                route.startsWith("history") ||
+                route == LikedGoods.route ||
+                route == Settings.route ||
+                route == OrderHistory.route ||
+                route == OrderDetail.route ||
+                route.startsWith("order-detail/") -> My
+            else -> null
+        }
     }
 }

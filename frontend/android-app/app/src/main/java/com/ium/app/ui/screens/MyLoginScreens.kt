@@ -1,5 +1,6 @@
 package com.ium.app.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,13 +32,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -76,6 +83,7 @@ import com.ium.app.ui.components.IumConfirmDialog
 import com.ium.app.ui.components.IumOutlinedCard
 import com.ium.app.ui.components.IumPrimaryButton
 import com.ium.app.ui.components.LoginCloseButton
+import kotlinx.coroutines.launch
 
 @Composable
 fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
@@ -87,7 +95,7 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
             onCart = { onNavigate(Screen.Cart.route) },
             onSettings = { onNavigate(Screen.Settings.route) },
         )
-        LazyColumn(contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyColumn(contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             item {
                 IumOutlinedCard {
                     Column(Modifier.padding(20.dp)) {
@@ -146,6 +154,7 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
                                 style = MaterialTheme.typography.labelSmall,
                                 color = IumBrand,
                                 modifier = Modifier
+                                    .fillMaxWidth()
                                     .padding(top = 12.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(IumBrandSoft.copy(alpha = 0.6f))
@@ -156,131 +165,119 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
                 }
             }
             item {
-                Text("최근 관람", style = MaterialTheme.typography.displayMedium)
-            }
-            item {
-                val record = repository.viewingRecords.firstOrNull()
-                IumOutlinedCard(onClick = { onNavigate(Screen.History.route(Screen.History.FilterAll)) }) {
-                    if (record == null) {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text("아직 저장된 관람 기록이 없어요", fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "작품 상세에서 북마크하거나 감상 메모를 저장하면 이곳에서 바로 이어볼 수 있어요.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = IumTextSecondary,
-                            )
-                        }
-                    } else {
-                        val artwork = repository.artwork(record.artworkId)
-                        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            AsyncImage(
-                                model = artwork.imageUrl,
-                                contentDescription = artwork.title,
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(RoundedCornerShape(6.dp)),
-                                contentScale = ContentScale.Crop,
-                            )
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(artwork.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("최근 관람", style = MaterialTheme.typography.displayMedium)
+                    val record = repository.viewingRecords.firstOrNull()
+                    IumOutlinedCard(onClick = { onNavigate(Screen.History.route(Screen.History.FilterAll)) }) {
+                        if (record == null) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text("아직 저장된 관람 기록이 없어요", fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    "${artwork.artist} · ${if (record.taggedAt.startsWith("방금")) "방금 저장" else record.taggedAt}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = IumTextTertiary,
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    repository.noteForArtwork(record.artworkId).ifBlank {
-                                        if (record.hasNote) "감상 메모가 저장된 작품입니다." else "북마크한 작품입니다. 관람 기록에서 다시 이어볼 수 있어요."
-                                    },
+                                    "작품 상세에서 북마크하거나 감상 메모를 저장하면 이곳에서 바로 이어볼 수 있어요.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = IumTextSecondary,
-                                    maxLines = 2,
                                 )
+                            }
+                        } else {
+                            val artwork = repository.artwork(record.artworkId)
+                            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                AsyncImage(
+                                    model = artwork.imageUrl,
+                                    contentDescription = artwork.title,
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .clip(RoundedCornerShape(6.dp)),
+                                    contentScale = ContentScale.Crop,
+                                )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(artwork.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    Text(
+                                        "${artwork.artist} · ${if (record.taggedAt.startsWith("방금")) "방금 저장" else record.taggedAt}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = IumTextTertiary,
+                                        maxLines = 1,
+                                    )
+                                    Text(
+                                        repository.noteForArtwork(record.artworkId).ifBlank {
+                                            if (record.hasNote) "감상 메모가 저장된 작품입니다." else "북마크한 작품입니다. 관람 기록에서 다시 이어볼 수 있어요."
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = IumTextSecondary,
+                                        maxLines = 2,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
             item {
-                Text("주문 관리", style = MaterialTheme.typography.displayMedium)
-            }
-            item {
-                val orders = repository.orderHistory()
-                val latestOrder = orders.firstOrNull()
-                IumOutlinedCard(onClick = { onNavigate(Screen.OrderHistory.route) }) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("주문 관리", style = MaterialTheme.typography.displayMedium)
+                    val orders = repository.orderHistory()
+                    val latestOrder = orders.firstOrNull()
+                    IumOutlinedCard(onClick = { onNavigate(Screen.OrderHistory.route) }) {
+                        Row(
                             modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(IumBrandSoft),
-                            contentAlignment = Alignment.Center,
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                Icons.Outlined.ShoppingBag,
-                                contentDescription = null,
-                                tint = IumBrand,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(IumBrandSoft),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Outlined.ShoppingBag,
+                                    contentDescription = null,
+                                    tint = IumBrand,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Text("결제내역", style = MaterialTheme.typography.titleMedium, color = IumTextPrimary)
                                 Text(
-                                    "${orders.size}건",
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(IumBrandSoft.copy(alpha = 0.72f))
-                                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = IumBrand,
-                                    fontWeight = FontWeight.SemiBold,
+                                    latestOrder?.let { "최근 주문 ${it.status} · ${it.method.label}" } ?: "픽업/배송 주문 상태를 확인해 보세요.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = IumTextSecondary,
                                 )
                             }
-                            Text(
-                                latestOrder?.let { "최근 주문 ${it.status} · ${it.method.label}" } ?: "픽업/배송 주문 상태를 확인해 보세요.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = IumTextSecondary,
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "결제내역 보기",
+                                tint = IumBrand,
                             )
                         }
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "결제내역 보기",
-                            tint = IumBrand,
-                        )
                     }
                 }
             }
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("찜한 굿즈", style = MaterialTheme.typography.displayMedium)
-                    IconButton(onClick = { onNavigate(Screen.LikedGoods.route) }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "찜한 굿즈 더보기",
-                            tint = IumBrand,
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("찜한 굿즈", style = MaterialTheme.typography.displayMedium)
+                        IconButton(onClick = { onNavigate(Screen.LikedGoods.route) }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "찜한 굿즈 더보기",
+                                tint = IumBrand,
+                            )
+                        }
                     }
+                    LikedGoodsPreview(repository = repository, onNavigate = onNavigate)
                 }
-            }
-            item {
-                LikedGoodsPreview(repository = repository, onNavigate = onNavigate)
             }
         }
     }
@@ -290,21 +287,28 @@ fun MyPageScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
 private fun MyPageHeader(cartCount: Int, onCart: () -> Unit, onSettings: () -> Unit) {
     Surface(color = IumBackground.copy(alpha = 0.95f), shadowElevation = 0.dp) {
         Column {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(64.dp)
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 12.dp),
             ) {
-                Spacer(Modifier.width(72.dp))
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("이음", style = MaterialTheme.typography.displayMedium.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize))
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        "이음",
+                        style = MaterialTheme.typography.displayMedium.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize),
+                    )
                     Text("I-um", style = MaterialTheme.typography.labelSmall)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onSettings) {
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onSettings, modifier = Modifier.size(44.dp)) {
                         Icon(Icons.Outlined.Settings, contentDescription = "설정", tint = IumBrand)
                     }
                     Box(contentAlignment = Alignment.Center) {
@@ -335,6 +339,10 @@ private fun MyPageHeader(cartCount: Int, onCart: () -> Unit, onSettings: () -> U
 @Composable
 fun SettingsScreen(repository: DemoIumRepository, onBack: () -> Unit) {
     var showLogoutDialog by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val showComingSoonToast = {
+        Toast.makeText(context, "아직 문은 안 열렸어요. 곧 준비해둘게요.", Toast.LENGTH_SHORT).show()
+    }
 
     Column(Modifier.fillMaxSize()) {
         IumDetailTopBar(title = "설정", onBack = onBack)
@@ -342,9 +350,9 @@ fun SettingsScreen(repository: DemoIumRepository, onBack: () -> Unit) {
             item {
                 IumOutlinedCard {
                     Column {
-                        SettingsRow("알림 설정")
-                        SettingsRow("해설 언어", trailing = "한국어")
-                        SettingsRow("서비스 이용약관", showDivider = false)
+                        SettingsRow("알림 설정", onClick = showComingSoonToast)
+                        SettingsRow("해설 언어", trailing = "한국어", onClick = showComingSoonToast)
+                        SettingsRow("서비스 이용약관", showDivider = false, onClick = showComingSoonToast)
                     }
                 }
             }
@@ -493,6 +501,29 @@ private fun VerticalDivider() {
 @Composable
 private fun LikedGoodsPreview(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
     val likedGoods = repository.likedGoods().take(10)
+    if (likedGoods.isEmpty()) {
+        IumOutlinedCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("아직 찜한 굿즈가 없어요", style = MaterialTheme.typography.titleMedium, color = IumTextPrimary)
+                Text(
+                    "마음에 드는 뮤지엄 굿즈를 둘러보고 하트로 찜해두면 이곳에서 바로 다시 볼 수 있어요.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = IumTextSecondary,
+                )
+                IumPrimaryButton(
+                    text = "굿즈 둘러보러 가기",
+                    onClick = { onNavigate(Screen.Goods.route) },
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+        return
+    }
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(end = 2.dp),
@@ -649,11 +680,6 @@ fun ViewingHistoryScreen(
         IumDetailTopBar(
             title = "관람 기록",
             onBack = onBack,
-            actions = {
-                IconButton(onClick = {}) {
-                    Icon(Icons.Default.Search, contentDescription = "검색", tint = IumBrand)
-                }
-            },
         )
         val records = repository.viewingRecords
         var selectedFilter by remember(initialFilter) { mutableStateOf(ArchiveFilter.fromRouteValue(initialFilter)) }
@@ -849,145 +875,225 @@ private fun StatusPill(label: String, filled: Boolean) {
 
 @Composable
 fun LikedGoodsScreen(repository: DemoIumRepository, onBack: () -> Unit, onNavigate: (String) -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        IumDetailTopBar(
-            title = "찜한 굿즈",
-            onBack = onBack,
-            actions = {
-                Box(contentAlignment = Alignment.Center) {
-                    IconButton(onClick = {}) {
-                        Icon(Icons.Outlined.ShoppingBag, contentDescription = "장바구니", tint = IumBrand)
+    val likedGoods = repository.likedGoods()
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    val categories = likedGoods
+        .mapNotNull { it.category?.trim()?.takeIf(String::isNotBlank) }
+        .distinct()
+    val visibleGoods = selectedCategory?.let { category ->
+        likedGoods.filter { it.category?.trim() == category }
+    } ?: likedGoods
+    val gridState = rememberLazyGridState()
+    val coroutineScope = rememberCoroutineScope()
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            IumDetailTopBar(
+                title = "찜한 굿즈",
+                onBack = onBack,
+                actions = {
+                    Box(contentAlignment = Alignment.Center) {
+                        IconButton(onClick = { onNavigate(Screen.Cart.route) }) {
+                            Icon(Icons.Outlined.ShoppingBag, contentDescription = "장바구니", tint = IumBrand)
+                        }
+                        val count = repository.cartItems().sumOf { it.quantity }
+                        if (count > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 6.dp, end = 4.dp)
+                                    .clip(CircleShape)
+                                    .background(IumBrand)
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                            }
+                        }
                     }
-                    val count = repository.cartItems().sumOf { it.quantity }
-                    if (count > 0) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 6.dp, end = 4.dp)
-                                .clip(CircleShape)
-                                .background(IumBrand)
-                                .padding(horizontal = 5.dp, vertical = 1.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                },
+            )
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(start = 14.dp, top = 12.dp, end = 14.dp, bottom = 112.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(span = { GridItemSpan(2) }) {
+                    IumOutlinedCard {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Saved Goods", style = MaterialTheme.typography.labelSmall)
+                            Text("마음에 담아둔\n뮤지엄 굿즈", style = MaterialTheme.typography.displayMedium)
+                            Text(
+                                "작품을 보며 마음에 담아둔 굿즈를 한곳에 모았습니다. 전시장 픽업 예약이나 배송 결제로 바로 이어갈 수 있어요.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
                         }
                     }
                 }
-            },
-        )
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 112.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(28.dp),
-        ) {
-            item(span = { GridItemSpan(2) }) {
-                IumOutlinedCard {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Saved Goods", style = MaterialTheme.typography.labelSmall)
-                        Text("마음에 담아둔 뮤지엄 굿즈", style = MaterialTheme.typography.displayMedium)
+                item(span = { GridItemSpan(2) }) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(IumBrandSoft.copy(alpha = 0.55f))
+                            .border(1.dp, IumBorderSubtle, RoundedCornerShape(8.dp))
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Icon(Icons.Default.FavoriteBorder, contentDescription = null, tint = IumBrand, modifier = Modifier.size(20.dp))
                         Text(
-                            "작품을 보며 하트로 표시한 굿즈를 한곳에 모았습니다. 전시장 픽업 예약이나 배송 결제로 바로 이어갈 수 있어요.",
+                            "현재 이 기기에 저장된 찜 목록입니다. 로그인하면 계정에 동기화되어 다른 기기에서도 이어볼 수 있어요.",
                             style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
-            }
-            item(span = { GridItemSpan(2) }) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(IumBrandSoft.copy(alpha = 0.55f))
-                        .border(1.dp, IumBorderSubtle, RoundedCornerShape(8.dp))
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Icon(Icons.Default.FavoriteBorder, contentDescription = null, tint = IumBrand, modifier = Modifier.size(20.dp))
-                    Text(
-                        "현재 이 기기에 저장된 찜 목록입니다. 로그인하면 계정에 동기화되어 다른 기기에서도 이어볼 수 있어요.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
+                item(span = { GridItemSpan(2) }) {
+                    if (categories.isNotEmpty()) {
+                        LikedGoodsCategoryChips(
+                            categories = categories,
+                            selectedCategory = selectedCategory,
+                            onSelect = { category ->
+                                selectedCategory = if (selectedCategory == category) null else category
+                            },
+                        )
+                    }
+                }
+                items(visibleGoods) { goods ->
+                    LikedGoodsGridCard(
+                        goods = goods,
+                        repository = repository,
+                        onCardClick = { onNavigate(Screen.GoodsDetail.route(goods.id)) },
+                        onAddClick = { repository.addCart(goods.id) },
                     )
                 }
             }
-            item(span = { GridItemSpan(2) }) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ArchiveFilterChip("전체 ${repository.likedGoods().size}", selected = true)
-                    ArchiveFilterChip("최근 찜한순", selected = false)
-                    ArchiveFilterChip("픽업 가능", selected = false)
-                    ArchiveFilterChip("배송 가능", selected = false)
-                }
-            }
-            items(repository.likedGoods()) { goods ->
-                val artwork = repository.artwork(goods.artworkId)
-                Column {
-                    Box {
-                        AsyncImage(
-                            model = goods.imageUrl,
-                            contentDescription = goods.name,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(178.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { onNavigate(Screen.GoodsDetail.route(goods.id)) },
-                            contentScale = ContentScale.Crop,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(8.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.White.copy(alpha = 0.88f))
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        ) {
-                            Text(artwork.title, style = MaterialTheme.typography.labelSmall, color = IumBrand)
-                        }
-                        IconButton(
-                            onClick = { repository.toggleLike(goods.id) },
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(8.dp)
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.92f)),
-                        ) {
-                            Icon(Icons.Default.Favorite, contentDescription = "찜 해제", tint = IumBrand)
-                        }
-                    }
-                    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            goods.name,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = IumTextPrimary,
-                            maxLines = 2,
-                            modifier = Modifier.clickable { onNavigate(Screen.GoodsDetail.route(goods.id)) },
-                        )
-                        Text("추천 출처: ${goods.reason}", style = MaterialTheme.typography.labelSmall, color = IumTextTertiary, maxLines = 1)
-                        Text("%,d원".format(goods.price), style = MaterialTheme.typography.labelLarge, color = IumBrand)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(IumBrand)
-                                .clickable { repository.addCart(goods.id) },
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Default.AddShoppingCart, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("장바구니 담기", style = MaterialTheme.typography.labelSmall, color = Color.White)
-                        }
-                    }
-                }
+        }
+
+        FloatingActionButton(
+            onClick = { coroutineScope.launch { gridState.animateScrollToItem(0) } },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 16.dp)
+                .size(48.dp),
+            containerColor = Color.White,
+            contentColor = Color(0xFF757575),
+            shape = CircleShape,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
+        ) {
+            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "맨 위로")
+        }
+    }
+}
+
+@Composable
+private fun LikedGoodsCategoryChips(
+    categories: List<String>,
+    selectedCategory: String?,
+    onSelect: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        categories.forEach { category ->
+            val selected = selectedCategory == category
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (selected) IumBrand else IumSurface)
+                    .then(
+                        if (selected) Modifier else Modifier.border(1.dp, IumBorderSubtle, RoundedCornerShape(50)),
+                    )
+                    .clickable { onSelect(category) }
+                    .padding(horizontal = 22.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    category,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) Color.White else IumTextSecondary,
+                )
             }
         }
     }
 }
+
+@Composable
+private fun LikedGoodsGridCard(
+    goods: com.ium.app.data.GoodsUi,
+    repository: DemoIumRepository,
+    onCardClick: () -> Unit,
+    onAddClick: () -> Unit,
+) {
+    Column {
+        Box {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(IumSurface)
+                    .border(1.dp, IumBorder.copy(alpha = 0.7f), RoundedCornerShape(8.dp)),
+            ) {
+                AsyncImage(
+                    model = goods.imageUrl,
+                    contentDescription = goods.name,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clickable(onClick = onCardClick),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(7.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.94f))
+                    .clickable { repository.toggleLike(goods.id) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (repository.isLiked(goods.id)) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = "찜",
+                    tint = if (repository.isLiked(goods.id)) IumBrand else IumTextTertiary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                goods.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = IumTextPrimary,
+                maxLines = 2,
+                modifier = Modifier.clickable(onClick = onCardClick),
+            )
+            Text("%,d원".format(goods.price), style = MaterialTheme.typography.titleMedium, color = IumBrand)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(IumBrand)
+                    .clickable(onClick = onAddClick),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.AddShoppingCart, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("장바구니 담기", style = MaterialTheme.typography.labelLarge, color = Color.White)
+            }
+        }
+    }
+}
+
