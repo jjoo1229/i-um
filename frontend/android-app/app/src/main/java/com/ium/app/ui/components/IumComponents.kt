@@ -147,17 +147,13 @@ fun IumBottomBar(
     currentRoute: String?,
     onTabSelected: (Screen) -> Unit,
 ) {
+    val selectedTab = Screen.bottomTabForRoute(currentRoute)
     NavigationBar(
         containerColor = IumBackground,
         tonalElevation = 0.dp,
     ) {
         Screen.bottomTabs.forEach { screen ->
-            val selected = when {
-                screen == Screen.Home -> currentRoute == Screen.Home.route ||
-                    currentRoute == Screen.Artworks.route ||
-                    currentRoute?.startsWith("artwork/") == true
-                else -> currentRoute == screen.route
-            }
+            val selected = selectedTab == screen
             NavigationBarItem(
                 selected = selected,
                 onClick = { onTabSelected(screen) },
