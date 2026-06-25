@@ -31,6 +31,8 @@ local.properties
 __pycache__/
 *.py[cod]
 *.pyo
+.venv/
+.venv-*/
 
 # AI / model artifacts
 models/

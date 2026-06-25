@@ -67,7 +67,10 @@ class QwenTtsHandler(BaseHTTPRequestHandler):
         payload = {
             "status": "ok",
             "modelDir": str(MODEL_DIR),
-            "device": _device_map or ("cuda:0" if torch.cuda.is_available() else "cpu"),`r`n            "torch": torch.__version__,`r`n            "cudaAvailable": str(torch.cuda.is_available()),`r`n            "cudaVersion": str(torch.version.cuda),
+            "device": _device_map or ("cuda:0" if torch.cuda.is_available() else "cpu"),
+            "torch": torch.__version__,
+            "cudaAvailable": str(torch.cuda.is_available()),
+            "cudaVersion": str(torch.version.cuda),
         }
         self._send_json(payload)
 

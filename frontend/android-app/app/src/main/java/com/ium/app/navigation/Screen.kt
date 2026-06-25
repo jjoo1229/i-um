@@ -66,8 +66,6 @@ sealed class Screen(val route: String, val tabLabel: String? = null) {
                 route.startsWith("experience/") ||
                 route == ArtworkNote.route ||
                 route.startsWith("artwork-note/") ||
-                route == Audio.route ||
-                route.startsWith("audio/") ||
                 route == Chat.route ||
                 route.startsWith("chat/") -> Home
             route == NfcGuide.route -> NfcGuide
