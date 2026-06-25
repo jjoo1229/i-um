@@ -45,6 +45,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -62,6 +63,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.outlined.ShoppingBag
@@ -70,6 +72,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -146,6 +150,8 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
     var isGoodsLoading by remember { mutableStateOf(!repository.hasRemoteGoods()) }
     var showCartAddedPopup by remember { mutableStateOf(false) }
     val apiClient = remember { IumApiClient() }
+    val gridState = rememberLazyGridState()
+    val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         isGoodsLoading = !repository.hasRemoteGoods()
@@ -168,16 +174,16 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
             } ?: goodsItems
 
             GoodsTopBar(
-                likedCount = repository.likedGoods().size,
                 cartCount = repository.cartItems().sumOf { it.quantity },
                 onLiked = { onNavigate(Screen.LikedGoods.route) },
                 onCart = { onNavigate(Screen.Cart.route) },
             )
             LazyVerticalGrid(
+                state = gridState,
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = 14.dp, top = 36.dp, end = 14.dp, bottom = 112.dp),
+                contentPadding = PaddingValues(start = 14.dp, top = 12.dp, end = 14.dp, bottom = 112.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
-                verticalArrangement = Arrangement.spacedBy(34.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(span = { GridItemSpan(2) }) {
                     if (isGoodsLoading) {
@@ -209,6 +215,20 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
             }
         }
 
+        FloatingActionButton(
+            onClick = { coroutineScope.launch { gridState.animateScrollToItem(0) } },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 16.dp)
+                .size(48.dp),
+            containerColor = Color.White,
+            contentColor = Color(0xFF757575),
+            shape = CircleShape,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
+        ) {
+            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "맨 위로")
+        }
+
         selectedGoods?.let { goods ->
             GoodsOptionSheet(
                 goods = goods,
@@ -235,35 +255,37 @@ fun GoodsScreen(repository: DemoIumRepository, onNavigate: (String) -> Unit) {
 
 @Composable
 private fun GoodsTopBar(
-    likedCount: Int,
     cartCount: Int,
     onLiked: () -> Unit,
     onCart: () -> Unit,
 ) {
     Surface(color = IumBackground.copy(alpha = 0.95f)) {
         Column {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(72.dp)
+                    .height(64.dp)
                     .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("추천 굿즈", style = MaterialTheme.typography.titleMedium, color = IumTextPrimary)
-                    Text("작품 기반 큐레이션", style = MaterialTheme.typography.bodyMedium, color = IumTextTertiary)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BadgeIconButton(
-                        count = likedCount,
-                        onClick = onLiked,
-                        icon = {
-                            Icon(Icons.Default.Favorite, contentDescription = "찜 목록", tint = IumBrand)
-                        },
+                    Text(
+                        "이음",
+                        style = MaterialTheme.typography.displayMedium.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize),
+                        color = IumTextPrimary,
                     )
+                    Text("I-um", style = MaterialTheme.typography.labelSmall, color = IumTextPrimary)
+                }
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onLiked, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Default.FavoriteBorder, contentDescription = "찜 목록", tint = IumBrand)
+                    }
                     BadgeIconButton(
                         count = cartCount,
                         onClick = onCart,

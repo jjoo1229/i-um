@@ -145,9 +145,7 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
         }
     }
 
-    val showBottomBar = currentRoute in Screen.bottomTabs.map { it.route } ||
-        currentRoute == Screen.Artworks.route ||
-        currentRoute?.startsWith("artwork/") == true
+    val showBottomBar = Screen.bottomTabForRoute(currentRoute) != null
 
     val isNfcScreen = currentRoute == Screen.NfcGuide.route
     val isSplashScreen = currentRoute == null || currentRoute == Screen.Splash.route
@@ -223,17 +221,9 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
                 bottomBar = {
                     if (showBottomBar) {
                         IumBottomBar(currentRoute) { screen ->
-                            if (screen == Screen.Home) {
-                                navController.navigate(Screen.Home.route) {
-                                    launchSingleTop = true
-                                    popUpTo(Screen.Home.route) { inclusive = true }
-                                }
-                            } else {
-                                navController.navigate(screen.route) {
-                                    launchSingleTop = true
-                                    popUpTo(Screen.Home.route) { saveState = true }
-                                    restoreState = true
-                                }
+                            navController.navigate(screen.route) {
+                                launchSingleTop = true
+                                popUpTo(Screen.Home.route)
                             }
                         }
                     }
