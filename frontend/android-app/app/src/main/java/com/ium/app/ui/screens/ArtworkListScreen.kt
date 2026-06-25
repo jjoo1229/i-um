@@ -13,15 +13,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,9 +58,10 @@ import com.ium.app.theme.IumSurfaceMuted
 import com.ium.app.theme.IumTextPrimary
 import com.ium.app.theme.IumTextSecondary
 import com.ium.app.theme.IumTextTertiary
-import com.ium.app.ui.components.IumDetailTopBar
+import com.ium.app.ui.components.IumBrandHeader
 import com.ium.app.ui.components.IumOutlinedCard
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -67,6 +74,8 @@ fun ArtworkListScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val artworks = repository.artworks()
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         isLoading = true
@@ -86,81 +95,97 @@ fun ArtworkListScreen(
         isLoading = false
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item {
-            IumDetailTopBar(
-                title = "작품 목록",
-                onBack = onBack,
-                actions = {
-                    IconButton(onClick = { onNavigate(Screen.Search.route) }) {
-                        Icon(Icons.Default.Search, contentDescription = "검색", tint = IumBrand)
-                    }
-                },
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            IumBrandHeader(
+                onMenuClick = onBack,
+                onActionClick = { onNavigate(Screen.Search.route) },
+                navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
+                navigationLabel = "뒤로",
+                actionIcon = Icons.Default.Search,
+                actionLabel = "검색",
             )
-        }
-        item {
-            Column(
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 112.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text("Current Exhibition", style = MaterialTheme.typography.labelSmall)
-                Text("오늘 만날 작품", style = MaterialTheme.typography.displayLarge)
-                Text(
-                    if (isLoading) "백엔드에서 작품 목록을 불러오는 중입니다."
-                    else "${repository.currentExhibition.title}에서 감상할 주요 작품을 모았습니다.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = IumTextSecondary,
-                )
-            }
-        }
-        errorMessage?.let { message ->
-            item {
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 24.dp)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(IumSurfaceMuted)
-                        .padding(16.dp),
-                ) {
-                    Text(
-                        "API 연결 실패로 데모 작품을 표시합니다. $message",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = IumTextSecondary,
+                item {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("Current Exhibition", style = MaterialTheme.typography.labelSmall)
+                        Text("오늘 만날 작품", style = MaterialTheme.typography.displayLarge)
+                        Text(
+                            if (isLoading) "백엔드에서 작품 목록을 불러오는 중입니다."
+                            else "${repository.currentExhibition.title}에서 감상할 주요 작품을 모았습니다.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = IumTextSecondary,
+                        )
+                    }
+                }
+                errorMessage?.let { message ->
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 24.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(IumSurfaceMuted)
+                                .padding(16.dp),
+                        ) {
+                            Text(
+                                "API 연결 실패로 데모 작품을 표시합니다. $message",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = IumTextSecondary,
+                            )
+                        }
+                    }
+                }
+                item {
+                    Row(
+                        modifier = Modifier
+                            .padding(horizontal = 24.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(IumSurfaceMuted)
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Default.Nfc, contentDescription = null, tint = IumBrand, modifier = Modifier.size(22.dp))
+                        Text(
+                            "작품 앞 NFC를 태그하면 관람 기록과 AI 도슨트가 이어집니다.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = IumTextSecondary,
+                        )
+                    }
+                }
+                items(artworks) { artwork ->
+                    ArtworkListCard(
+                        artwork = artwork,
+                        isTagged = repository.isNfcTagged(artwork.id),
+                        onDetail = { onNavigate(Screen.Artwork.route(artwork.id)) },
+                        onAudio = { onNavigate(Screen.Audio.route(artwork.id)) },
                     )
                 }
             }
         }
-        item {
-            Row(
-                modifier = Modifier
-                    .padding(horizontal = 24.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(IumSurfaceMuted)
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Default.Nfc, contentDescription = null, tint = IumBrand, modifier = Modifier.size(22.dp))
-                Text(
-                    "작품 앞 NFC를 태그하면 관람 기록과 AI 도슨트가 이어집니다.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = IumTextSecondary,
-                )
-            }
-        }
-        items(artworks) { artwork ->
-            ArtworkListCard(
-                artwork = artwork,
-                isTagged = repository.isNfcTagged(artwork.id),
-                onDetail = { onNavigate(Screen.Artwork.route(artwork.id)) },
-                onAudio = { onNavigate(Screen.Audio.route(artwork.id)) },
-            )
+
+        FloatingActionButton(
+            onClick = { coroutineScope.launch { listState.animateScrollToItem(0) } },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 16.dp)
+                .size(48.dp),
+            containerColor = Color.White,
+            contentColor = Color(0xFF757575),
+            shape = CircleShape,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
+        ) {
+            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "맨 위로")
         }
     }
 }

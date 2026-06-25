@@ -57,7 +57,7 @@ fun NfcGuideScreen(
 ) {
     val activity = LocalContext.current as? Activity
 
-    // 1. 시스템 바 아이콘/글자 색상 제어 전용 디스포저블
+    // 1. 시스템 바 아이콘/글자 색상 및 배경색 제어
     DisposableEffect(activity) {
         val window = activity?.window
         if (window != null) {
@@ -66,17 +66,20 @@ fun NfcGuideScreen(
             // 기존 상태 백업
             val previousIsLightStatus = insetsController.isAppearanceLightStatusBars
             val previousIsLightNavigation = insetsController.isAppearanceLightNavigationBars
+            val previousNavigationBarColor = window.navigationBarColor
 
             // 상단 상태바: 검은색 배경에 맞게 아이콘/글자색을 흰색(false)으로 고정
             insetsController.isAppearanceLightStatusBars = false
 
-            // 하단 시스템바: 앱의 탭바가 하얀색이므로 시스템 버튼들을 어두운 색(true)으로 유지
+            // 하단 시스템바: 요청하신 대로 하얀색 배경 유지를 위해 색상 지정 및 아이콘을 어둡게(true) 설정
+            window.navigationBarColor = android.graphics.Color.WHITE
             insetsController.isAppearanceLightNavigationBars = true
 
             onDispose {
                 // 화면을 벗어날 때 원래 상태로 복구
                 insetsController.isAppearanceLightStatusBars = previousIsLightStatus
                 insetsController.isAppearanceLightNavigationBars = previousIsLightNavigation
+                window.navigationBarColor = previousNavigationBarColor
             }
         } else {
             onDispose {}
@@ -97,14 +100,12 @@ fun NfcGuideScreen(
     }
 
     // 3. 최상위 레이아웃
-    // IumApp.kt 단에서 이미 상하단 인셋 패딩 분기 및 조절을 완벽하게 끝냈기 때문에,
-    // 이 스크린에서는 복잡한 패딩 계산 없이 전체를 가득 채워주기만 하면 됩니다.
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(NfcScanBackground)
     ) {
-        // 내부 콘텐츠 정렬 및 좌우 여백 부여
+        // 내부 콘텐츠
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -202,7 +203,7 @@ private fun NfcScanGraphic() {
     ) {
         repeat(3) { index ->
             val progress = (pulse + index / 3f) % 1f
-            val size = (96 + progress * 220).dp
+            val size = (92 + progress * 220).dp
             val alpha = (1f - progress).coerceIn(0f, 1f) * 0.78f
             Box(
                 modifier = Modifier

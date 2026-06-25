@@ -67,6 +67,8 @@ import com.ium.app.theme.IumTextTertiary
 fun IumBrandHeader(
     onMenuClick: (() -> Unit)? = null,
     onActionClick: (() -> Unit)? = null,
+    navigationIcon: ImageVector = Icons.Default.Menu,
+    navigationLabel: String = "메뉴",
     actionIcon: ImageVector = Icons.Default.Search,
     actionLabel: String = "검색",
 ) {
@@ -82,7 +84,7 @@ fun IumBrandHeader(
             ) {
                 if (onMenuClick != null) {
                     IconButton(onClick = onMenuClick) {
-                        Icon(Icons.Default.Menu, contentDescription = "메뉴", tint = IumBrand)
+                        Icon(navigationIcon, contentDescription = navigationLabel, tint = IumBrand)
                     }
                 } else {
                     Spacer(Modifier.width(40.dp))

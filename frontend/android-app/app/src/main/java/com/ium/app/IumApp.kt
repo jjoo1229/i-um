@@ -5,13 +5,12 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -147,9 +146,8 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
     }
 
     val showBottomBar = currentRoute in Screen.bottomTabs.map { it.route } ||
-            currentRoute == Screen.Artworks.route ||
-            currentRoute == Screen.Search.route ||
-            currentRoute?.startsWith("artwork/") == true
+        currentRoute == Screen.Artworks.route ||
+        currentRoute?.startsWith("artwork/") == true
 
     val isNfcScreen = currentRoute == Screen.NfcGuide.route
     val isSplashScreen = currentRoute == null || currentRoute == Screen.Splash.route
@@ -203,10 +201,9 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
     IumTheme {
         Surface(
             modifier = Modifier.fillMaxSize(),
+            // 🌟 NFC 화면일 때 하단 시스템 바 영역의 배경이 비치도록 surface 색상을 유지합니다.
             color = when {
                 isSplashScreen -> IumBrandDark
-                // NFC 화면일 때는 기본 서페이스 색상(흰색 계열)을 깔아서 하단 시스템바 영역의 흰색을 유지합니다.
-                isNfcScreen -> MaterialTheme.colorScheme.surface
                 else -> MaterialTheme.colorScheme.surface
             }
         ) {
@@ -217,9 +214,9 @@ fun IumApp(nfcArtworkId: String?, nfcExperienceId: String?) {
                     isNfcScreen -> Color.Black
                     else -> MaterialTheme.colorScheme.background
                 },
-                // NFC 화면일 때는 상단 상태바만 끝까지 확장(뚫기)하고, 하단 내비바 영역은 시스템 윈도우 인셋을 유지시킵니다.
                 contentWindowInsets = when {
                     isSplashScreen -> WindowInsets(0, 0, 0, 0)
+                    // NFC 화면일 때는 상단 상태바만 끝까지 확장하고, 하단은 Scaffold padding으로 보존합니다.
                     isNfcScreen -> WindowInsets.statusBars
                     else -> ScaffoldDefaults.contentWindowInsets
                 },
