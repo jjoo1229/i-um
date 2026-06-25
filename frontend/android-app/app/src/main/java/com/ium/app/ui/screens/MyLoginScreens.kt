@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -877,9 +878,9 @@ fun LikedGoodsScreen(repository: DemoIumRepository, onBack: () -> Unit, onNaviga
         )
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 112.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(28.dp),
+            contentPadding = PaddingValues(start = 14.dp, top = 36.dp, end = 14.dp, bottom = 112.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(34.dp),
         ) {
             item(span = { GridItemSpan(2) }) {
                 IumOutlinedCard {
@@ -926,67 +927,84 @@ fun LikedGoodsScreen(repository: DemoIumRepository, onBack: () -> Unit, onNaviga
                 }
             }
             items(repository.likedGoods()) { goods ->
-                val artwork = repository.artwork(goods.artworkId)
-                Column {
-                    Box {
-                        AsyncImage(
-                            model = goods.imageUrl,
-                            contentDescription = goods.name,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(178.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { onNavigate(Screen.GoodsDetail.route(goods.id)) },
-                            contentScale = ContentScale.Crop,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(8.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.White.copy(alpha = 0.88f))
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        ) {
-                            Text(artwork.title, style = MaterialTheme.typography.labelSmall, color = IumBrand)
-                        }
-                        IconButton(
-                            onClick = { repository.toggleLike(goods.id) },
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(8.dp)
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.92f)),
-                        ) {
-                            Icon(Icons.Default.Favorite, contentDescription = "찜 해제", tint = IumBrand)
-                        }
-                    }
-                    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            goods.name,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = IumTextPrimary,
-                            maxLines = 2,
-                            modifier = Modifier.clickable { onNavigate(Screen.GoodsDetail.route(goods.id)) },
-                        )
-                        Text("추천 출처: ${goods.reason}", style = MaterialTheme.typography.labelSmall, color = IumTextTertiary, maxLines = 1)
-                        Text("%,d원".format(goods.price), style = MaterialTheme.typography.labelLarge, color = IumBrand)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(IumBrand)
-                                .clickable { repository.addCart(goods.id) },
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Default.AddShoppingCart, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("장바구니 담기", style = MaterialTheme.typography.labelSmall, color = Color.White)
-                        }
-                    }
-                }
+                LikedGoodsGridCard(
+                    goods = goods,
+                    repository = repository,
+                    onCardClick = { onNavigate(Screen.GoodsDetail.route(goods.id)) },
+                    onAddClick = { repository.addCart(goods.id) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LikedGoodsGridCard(
+    goods: com.ium.app.data.GoodsUi,
+    repository: DemoIumRepository,
+    onCardClick: () -> Unit,
+    onAddClick: () -> Unit,
+) {
+    Column {
+        Box {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(IumSurface)
+                    .border(1.dp, IumBorder.copy(alpha = 0.7f), RoundedCornerShape(8.dp)),
+            ) {
+                AsyncImage(
+                    model = goods.imageUrl,
+                    contentDescription = goods.name,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clickable(onClick = onCardClick),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(7.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.94f))
+                    .clickable { repository.toggleLike(goods.id) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (repository.isLiked(goods.id)) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = "찜",
+                    tint = if (repository.isLiked(goods.id)) IumBrand else IumTextTertiary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                goods.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = IumTextPrimary,
+                maxLines = 2,
+                modifier = Modifier.clickable(onClick = onCardClick),
+            )
+            Text("%,d원".format(goods.price), style = MaterialTheme.typography.titleMedium, color = IumBrand)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(IumBrand)
+                    .clickable(onClick = onAddClick),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.AddShoppingCart, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("장바구니 담기", style = MaterialTheme.typography.labelLarge, color = Color.White)
             }
         }
     }
