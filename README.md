@@ -1,3 +1,8 @@
+<img width="100%" alt="Image" src="https://github.com/user-attachments/assets/0a236d1c-7aa7-4529-b2db-138c7c2bec1f" />
+<p align="center">
+  <a href="./260626_15기_구미_5반_관통PJT_백주영_이효주_ppt.pdf" target="_blank">📄 PDF 보러가기 (클릭)</a>
+</p>
+
 # i-um
 
 전시 관람 경험을 돕는 AI 도슨트 플랫폼입니다.  
